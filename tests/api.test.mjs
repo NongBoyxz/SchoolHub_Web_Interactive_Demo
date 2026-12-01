@@ -639,8 +639,11 @@ test('v1.8.1 classroom attendance form data includes room marks and enforces tea
 
 test('v1.8.1 navigation has a single community check-in entry, consistent status buttons, no demo link',()=>{
  const source=readFileSync(new URL('../public/app/app.js',import.meta.url),'utf8');
- assert.ok(source.includes("{label:'🤝 บำเพ็ญประโยชน์',keys:bookKeys('community')}"));
- assert.ok(source.includes("keys:['attendance-room','attendance-club','community-attendance','attendance-scout']"));
+ assert.ok(source.includes("keys:['community-attendance',...bookKeys('community')]"));
+ assert.ok(source.includes("keys:['attendance-scout',...bookKeys('scout')]"));
+ assert.ok(source.includes("keys:['attendance-club','clubs'"));
+ assert.ok(source.includes("keys:['attendance-room','students'"));
+ assert.ok(!source.includes("{label:'✅ เช็กชื่อ'"));
  assert.ok(source.includes('function attendancePills(person)'));
  assert.ok(source.includes('function showUnifiedAttendance(kind)'));
  assert.ok(source.includes('⬇ ดาวน์โหลดใบเช็กชื่อ (.xlsx)'));
@@ -670,4 +673,13 @@ test('v1.9 assessment policy: 16/20, holidays override raw marks, missing and fu
  const {assessWeeks}=await import('../functions/api/[[path]].js');const weeks=Array.from({length:20},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i*7)).toISOString().slice(0,10),type:i===19?'exam':i===18?'closed':i===17?'holiday':'regular'}));
  const marks=new Map(weeks.map((w,i)=>[w.date,new Set([i<13?'มา':'ขาด'])]));
  assert.equal(assessWeeks(weeks,marks,'2027-01-01').attended,16);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'ผ');marks.set(weeks[0].date,new Set(['ลา']));assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'มผ');marks.delete(weeks[1].date);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'รอประเมิน');assert.equal(assessWeeks(weeks,marks,'2026-02-01').result,'รอประเมิน');
+});
+
+test('v1.9.1 book policy ignores old grouping except for military club and persists year overrides',async()=>{
+ const normal=await call('clubs','POST',{name:'ชุมนุมทดสอบแบบรวม v191',year:2569},session);assert.equal(normal.status,201);
+ const military=await call('clubs','POST',{name:'ชุมนุมนักศึกษาวิชาทหาร',year:2569},session);assert.equal(military.status,201);
+ for(const [club,expected] of [[normal,'all'],[military,'cohort']]){
+  const id=club.data.id;const created=await call('books','POST',{kind:'club',id,year:2569,term:2,version:0,details:{grouping:'grade',militaryYears:{student1:2,student2:9}}},session);assert.equal(created.status,200,JSON.stringify(created.data));
+  const loaded=await call('books?kind=club&id='+encodeURIComponent(id)+'&year=2569&term=2','GET',null,session);assert.equal(loaded.status,200);assert.equal(loaded.data.details.grouping,expected);assert.deepEqual(loaded.data.details.militaryYears,expected==='cohort'?{student1:2}:{});
+ }
 });

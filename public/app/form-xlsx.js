@@ -1,8 +1,9 @@
+import {assessmentGroups} from './assessment-policy.js?v=1.9.1';
 // SchoolHub v1.6: fill the official workbook *on-device* while retaining its XLSX styles,
 // merges, print settings, worksheets, and relationships. No CDN or student data in assets.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8');
 const XLSX='/templates/SchoolHub_Attendance_2_69_Original.xlsx';
-const PAGE_ROWS=41, BOOK_ROWS=25;
+const PAGE_ROWS=41;
 const u16=(a,p)=>a[p]|(a[p+1]<<8);
 const u32=(a,p)=>(a[p]|a[p+1]<<8|a[p+2]<<16|a[p+3]<<24)>>>0;
 function p16(a,o,n){a[o]=n&255;a[o+1]=(n>>>8)&255;}
@@ -63,6 +64,19 @@ function patchCells(xml,updates,bookPage=null){
  if(!data)throw Error('ไม่พบข้อมูล Worksheet');
  const rows=new Map([...data.children].filter(x=>x.localName==='row').map(x=>[Number(x.getAttribute('r')),x]));
  const colNo=s=>{let v=0;for(const c of s)v=v*26+c.charCodeAt(0)-64;return v;};
+ const lastRow=bookPage==='assessment'?Math.max(45,...Object.keys(updates).map(ref=>Number(ref.match(/\d+$/)?.[0])||0)):45;
+ if(bookPage==='assessment'&&lastRow>45){
+  // Reuse a normal student row's styles, but never copy its original content.
+  const model=rows.get(44)||rows.get(45);
+  for(let n=46;n<=lastRow;n++){
+   const row=model?model.cloneNode(true):doc.createElementNS(ns,'row');row.setAttribute('r',String(n));
+   for(const cell of [...row.children]){const col=(cell.getAttribute('r')||'').replace(/\d+/g,'');if(cell.localName!=='c'||!col||colNo(col)>34){cell.remove();continue;}cell.setAttribute('r',col+n);cell.removeAttribute('t');while(cell.firstChild)cell.removeChild(cell.firstChild);}
+   const existing=rows.get(n);if(existing)data.replaceChild(row,existing);else data.insertBefore(row,[...data.children].find(r=>Number(r.getAttribute('r'))>n)||null);rows.set(n,row);
+  }
+  for(const merge of [...doc.getElementsByTagNameNS(ns,'mergeCell')]){const nums=merge.getAttribute('ref').match(/\d+/g)?.map(Number)||[];if(nums.length&&Math.max(...nums)>=46&&Math.min(...nums)<=lastRow){const parent=merge.parentNode;merge.remove();parent.setAttribute('count',String(parent.children.length));}}
+  const dimension=doc.getElementsByTagNameNS(ns,'dimension')[0];if(dimension){const ref=dimension.getAttribute('ref')||'',m=/(\d+)$/.exec(ref);if(m&&Number(m[1])<lastRow)dimension.setAttribute('ref',ref.slice(0,-m[1].length)+lastRow);}
+ }
+
  for(const [ref,value] of Object.entries(updates)){
   const match=/^([A-Z]+)(\d+)$/.exec(ref);if(!match)throw Error('พิกัดเซลล์ไม่ถูกต้อง');
   const rowNo=Number(match[2]);let row=rows.get(rowNo);
@@ -85,7 +99,7 @@ function patchCells(xml,updates,bookPage=null){
    if(bookPage==='assessment')for(const merge of [...doc.getElementsByTagNameNS(ns,'mergeCell')])if(merge.getAttribute('ref')==='Z5:Z45'){const parent=merge.parentNode;merge.remove();parent.setAttribute('count',String(parent.children.length));}
    const root=doc.documentElement;
    if(bookPage==='assessment'){
-    for(const c of doc.getElementsByTagNameNS(ns,'c')){const ref=c.getAttribute('r')||'',m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m)continue;const col=colNo(m[1]),row=Number(m[2]);if(row===4&&col>=7&&col<=26)c.setAttribute('s','6');if(row>=5&&row<=45&&col>=7&&col<=26)c.setAttribute('s','7');}
+    for(const c of doc.getElementsByTagNameNS(ns,'c')){const ref=c.getAttribute('r')||'',m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m)continue;const col=colNo(m[1]),row=Number(m[2]);if(row===4&&col>=7&&col<=26)c.setAttribute('s','6');if(row>=5&&row<=lastRow&&col>=7&&col<=26)c.setAttribute('s','7');}
     for(const col of doc.getElementsByTagNameNS(ns,'col')){const min=Number(col.getAttribute('min')),max=Number(col.getAttribute('max'));if(min===2)col.setAttribute('width','4');if(min===3)col.setAttribute('width','9');if(min===4)col.setAttribute('width','8');if(min===5)col.setAttribute('width','27');if(min===6)col.setAttribute('width','6');if(min>=7&&max<=26)col.setAttribute('width','3.2');if(min===27)col.setAttribute('width','10');if(min>=28&&max<=32)col.setAttribute('width','3.2');if(min===33)col.setAttribute('width','8');if(min===34)col.setAttribute('width','11');}
     const dateRow=rows.get(4);if(dateRow){dateRow.setAttribute('ht','66');dateRow.setAttribute('customHeight','1');}
    }else{
@@ -183,7 +197,7 @@ async function buildSingle(archive,opts,page,index,total){
   const a=changes[`xl/worksheets/sheet${n}.xml`];
   // The supplied original includes fixed dates from term 2/2569. Blank any unsupplied dates.
   for(let i=0;i<20;i++)a[`${column(7+i)}4`]=dates[i]?(book?dateLabel(dates[i]).slice(0,6)+dateLabel(dates[i]).slice(-2):dateLabel(dates[i])):null;
-  for(let row=5;row<=45;row++)for(const col of ['C','D','F',...Array.from({length:20},(_,i)=>column(i+7)),'AA',...(book?['B','E','AB','AC','AD','AE','AF','AG','AH']:[])])a[`${col}${row}`]=null;
+  for(let row=5;row<=Math.max(45,book&&n===attendance?page.length+4:45);row++)for(const col of ['C','D','F',...Array.from({length:20},(_,i)=>column(i+7)),'AA',...(book?['B','E','AB','AC','AD','AE','AF','AG','AH']:[])])a[`${col}${row}`]=null;
  }
  for(const n of [3,4]){
   const a=changes[`xl/worksheets/sheet${n}.xml`];
@@ -192,7 +206,7 @@ async function buildSingle(archive,opts,page,index,total){
  const marks=new Map(sessions.map(s=>[s.date,new Map((s.marks||[]).map(m=>[m.student_id,m.status]))]));
  for(let i=0;i<page.length;i++){
   const s=page[i],row=i+5;
-  chosen[`B${row}`]=kind==='community'||kind==='room'?(s.roll_no??null):(index*(book?BOOK_ROWS:PAGE_ROWS)+i+1);
+  chosen[`B${row}`]=kind==='community'||kind==='room'?(s.roll_no??null):(index*PAGE_ROWS+i+1);
   chosen[`C${row}`]=String(s.student_no??'');
   if(book){chosen[`D${row}`]=s.prefix||'';chosen[`E${row}`]=[s.first_name,s.last_name].filter(Boolean).join(' ');}else chosen[`D${row}`]=[s.prefix,s.first_name,s.last_name].filter(Boolean).join(' ').trim();
   chosen[`F${row}`]=`ม.${s.grade}/${s.room_no}`;
@@ -243,16 +257,17 @@ export async function buildActivityForms(options){
 // Shared ZIP primitives for the offline Word photo-report generator.
 export {getEntries,packageZip,updateEntry,uncompressed,crc32};
 
-export async function buildBookWorkbooks(data,details,label){
+export async function buildBookWorkbooks(data,details,label,part='all'){
  const kind=data.kind==='community'||data.kind==='scout'?'community':'club';
  if(data.calendar.weeks.length!==20)throw Error('ต้องตั้งปฏิทินกลาง 20 สัปดาห์ก่อนส่งออก');
  const r=await fetch(XLSX,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('ไม่พบต้นฉบับ Excel');
  const archive=getEntries(new Uint8Array(await r.arrayBuffer())),files=[],students=data.students;
  const opts={kind,term:data.term,year:data.year,activity:details.activity||data.label,students,sessions:[],book:{calendar:data.calendar.weeks,schedule:details.schedule,place:details.place||'โรงเรียนเทพศาลาประชาสรรค์',label}};
  const schedule=kind==='community'?4:3,assessment=kind==='community'?5:2;
- files.push({name:'02_schedule.xlsx',blob:await buildSingle(archive,{...opts,book:{...opts.book,only:schedule}},[],0,1)});
- const groups=details.grouping==='all'||!details.grouping?[{label:'',students}]:[...new Set(students.map(s=>s.grade))].sort((a,b)=>a-b).map(g=>({label:details.grouping==='cohort'?(details.cohortLabels?.[g-1]||'ม.'+g):'ม.'+g,students:students.filter(s=>s.grade===g)}));
- if(!groups.length)groups.push({label:'',students:[]});let seq=0;
- for(const group of groups){const total=Math.max(1,Math.ceil(group.students.length/BOOK_ROWS));for(let i=0;i<total;i++){seq++;files.push({name:`03_assessment_${String(seq).padStart(3,'0')}.xlsx`,blob:await buildSingle(archive,{...opts,book:{...opts.book,only:assessment,groupLabel:group.label}},group.students.slice(i*BOOK_ROWS,(i+1)*BOOK_ROWS),i,total)});}}
+ if(part!=='assessment')files.push({name:'02_schedule.xlsx',blob:await buildSingle(archive,{...opts,book:{...opts.book,only:schedule}},[],0,1)});
+ if(part!=='schedule'){
+  const groups=assessmentGroups(data,details);let seq=0;
+  for(const group of groups){seq++;files.push({name:`03_assessment_${String(seq).padStart(3,'0')}.xlsx`,blob:await buildSingle(archive,{...opts,book:{...opts.book,only:assessment,groupLabel:group.label}},group.students,0,1)});}
+ }
  return files;
 }
