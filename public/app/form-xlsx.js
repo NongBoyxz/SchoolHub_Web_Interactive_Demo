@@ -1,4 +1,4 @@
-import {assessmentGroups} from './assessment-policy.js?v=1.9.3';
+import {assessmentGroups} from './assessment-policy.js?v=1.9.4';
 // SchoolHub v1.6: fill the official workbook *on-device* while retaining its XLSX styles,
 // merges, print settings, worksheets, and relationships. No CDN or student data in assets.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8');
@@ -96,11 +96,16 @@ function patchCells(xml,updates,bookPage=null){
  if(bookPage){
    // Original club sheet has week 20 vertically merged as an exam week; make it
    // a normal week column so all twenty marks remain visible under the new policy.
-   if(bookPage==='assessment')for(const merge of [...doc.getElementsByTagNameNS(ns,'mergeCell')])if(merge.getAttribute('ref')==='Z5:Z45'){const parent=merge.parentNode;merge.remove();parent.setAttribute('count',String(parent.children.length));}
+   if(bookPage==='assessment')for(const merge of [...doc.getElementsByTagNameNS(ns,'mergeCell')]){
+    const ref=merge.getAttribute('ref'),parent=merge.parentNode;
+    if(ref==='Z5:Z45'){merge.remove();parent.setAttribute('count',String(parent.children.length));}
+    if(ref==='D2:E4'){merge.setAttribute('ref','D2:D4');const e=merge.cloneNode();e.setAttribute('ref','E2:E4');parent.append(e);parent.setAttribute('count',String(parent.children.length));}
+   }
+   for(const tag of ['rowBreaks','colBreaks'])for(const br of [...doc.getElementsByTagNameNS(ns,tag)])br.remove();
    const root=doc.documentElement;
    if(bookPage==='assessment'){
     for(const c of doc.getElementsByTagNameNS(ns,'c')){const ref=c.getAttribute('r')||'',m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m)continue;const col=colNo(m[1]),row=Number(m[2]);if(row===4&&col>=7&&col<=26)c.setAttribute('s','6');if(row>=5&&row<=lastRow&&col>=7&&col<=26)c.setAttribute('s','7');}
-    for(const col of doc.getElementsByTagNameNS(ns,'col')){const min=Number(col.getAttribute('min')),max=Number(col.getAttribute('max'));if(min===2)col.setAttribute('width','4');if(min===3)col.setAttribute('width','9');if(min===4)col.setAttribute('width','8');if(min===5)col.setAttribute('width','27');if(min===6)col.setAttribute('width','6');if(min>=7&&max<=26)col.setAttribute('width','3.2');if(min===27)col.setAttribute('width','10');if(min>=28&&max<=32)col.setAttribute('width','3.2');if(min===33)col.setAttribute('width','8');if(min===34)col.setAttribute('width','11');}
+    for(const col of doc.getElementsByTagNameNS(ns,'col')){const min=Number(col.getAttribute('min')),max=Number(col.getAttribute('max'));if(min===2)col.setAttribute('width','4');if(min===3)col.setAttribute('width','9');if(min===4)col.setAttribute('width','24');if(min===5)col.setAttribute('width','23');if(min===6)col.setAttribute('width','6');if(min>=7&&max<=26)col.setAttribute('width','3.2');if(min===27)col.setAttribute('width','10');if(min>=28&&max<=32)col.setAttribute('width','3.2');if(min===33)col.setAttribute('width','8');if(min===34)col.setAttribute('width','11');}
     const dateRow=rows.get(4);if(dateRow){dateRow.setAttribute('ht','66');dateRow.setAttribute('customHeight','1');}
    }else{
     const cols=doc.getElementsByTagNameNS(ns,'cols')[0];
@@ -148,7 +153,7 @@ async function keepOnlyActivitySheets(archive,kind,only=null,printRows=45){
    }
    // The source workbook may have an active tab that has just been removed.
    for(const view of doc.getElementsByTagNameNS(doc.documentElement.namespaceURI,'workbookView')){view.setAttribute('activeTab','0');view.setAttribute('firstSheet','0');}
-   if(only){const ns=doc.documentElement.namespaceURI;let names=doc.getElementsByTagNameNS(ns,'definedNames')[0];if(names)names.remove();names=doc.createElementNS(ns,'definedNames');const calc=doc.getElementsByTagNameNS(ns,'calcPr')[0];doc.documentElement.insertBefore(names,calc||null);const name=doc.createElementNS(ns,'definedName');name.setAttribute('name','_xlnm.Print_Area');name.setAttribute('localSheetId','0');const sheet=doc.getElementsByTagNameNS(ns,'sheet')[0].getAttribute('name');name.textContent=`'${sheet.replaceAll("'","''")}'!${[2,5].includes(only)?`$B$1:$AH$${printRows}`:'$B$2:$F$26'}`;names.append(name);}
+   {const ns=doc.documentElement.namespaceURI;let names=doc.getElementsByTagNameNS(ns,'definedNames')[0];if(names)names.remove();names=doc.createElementNS(ns,'definedNames');const calc=doc.getElementsByTagNameNS(ns,'calcPr')[0];doc.documentElement.insertBefore(names,calc||null);[...doc.getElementsByTagNameNS(ns,'sheet')].forEach((sheet,i)=>{const name=doc.createElementNS(ns,'definedName');name.setAttribute('name','_xlnm.Print_Area');name.setAttribute('localSheetId',String(i));const id=sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');name.textContent=`'${sheet.getAttribute('name').replaceAll("'","''")}'!${['rId2','rId5'].includes(id)?`$B$1:$AH$${printRows}`:'$B$2:$F$26'}`;names.append(name);});}
 
   } else if(entry.name==='xl/_rels/workbook.xml.rels'){
    const rels=[...doc.documentElement.children];
@@ -188,16 +193,17 @@ async function buildSingle(archive,opts,page,index,total){
  const chosen=changes[`xl/worksheets/sheet${attendance}.xml`];
  const titleSuffix=`${kind==='other'?'':` • ${activity||'แบบฟอร์ม'}`}${total>1?` (หน้า ${index+1}/${total})`:''}`;
  chosen.B1=(attendance===5?communityTitle:clubTitle)+titleSuffix+(book?.groupLabel?' '+book.groupLabel:'');
+ chosen.D2='คำนำหน้าและชื่อ';chosen.E2='นามสกุล';
  if(book){chosen.B1=`แบบประเมินการจัดกิจกรรม${book.label} ${activity} ภาคเรียนที่ ${term} ปีการศึกษา ${year}${book.groupLabel?' '+book.groupLabel:''}${total>1?' (หน้า '+(index+1)+'/'+total+')':''}`;changes[`xl/worksheets/sheet${schedule}.xml`].B2=`ตารางการจัดกิจกรรม${book.label} ${activity}`;}
  const dates=[];
- if(book){dates.push(...book.calendar.map(w=>w.date));}
+ if(book){dates.push(...book.calendar.map(w=>w?.date||null));}
  else if(startDate){for(let n=0;n<20;n++)dates.push(datePlus(startDate,n*7));}
  else {for(const s of sessions.slice(0,20))dates.push(s.date);}
  for(const n of [2,5]){
   const a=changes[`xl/worksheets/sheet${n}.xml`];
   // The supplied original includes fixed dates from term 2/2569. Blank any unsupplied dates.
   for(let i=0;i<20;i++)a[`${column(7+i)}4`]=dates[i]?(book?dateLabel(dates[i]).slice(0,6)+dateLabel(dates[i]).slice(-2):dateLabel(dates[i])):null;
-  for(let row=5;row<=Math.max(45,book&&n===attendance?page.length+4:45);row++)for(const col of ['C','D','F',...Array.from({length:20},(_,i)=>column(i+7)),'AA',...(book?['B','E','AB','AC','AD','AE','AF','AG','AH']:[])])a[`${col}${row}`]=null;
+  for(let row=5;row<=Math.max(45,book&&n===attendance?page.length+4:45);row++)for(const col of ['C','D','E','F',...Array.from({length:20},(_,i)=>column(i+7)),'AA','AB','AC','AD','AE','AF','AG','AH',...(book?['B']:[])])a[`${col}${row}`]=null;
  }
  for(const n of [3,4]){
   const a=changes[`xl/worksheets/sheet${n}.xml`];
@@ -208,17 +214,17 @@ async function buildSingle(archive,opts,page,index,total){
   const s=page[i],row=i+5;
   chosen[`B${row}`]=kind==='community'||kind==='room'?(s.roll_no??null):(index*PAGE_ROWS+i+1);
   chosen[`C${row}`]=String(s.student_no??'');
-  if(book){chosen[`D${row}`]=s.prefix||'';chosen[`E${row}`]=[s.first_name,s.last_name].filter(Boolean).join(' ');}else chosen[`D${row}`]=[s.prefix,s.first_name,s.last_name].filter(Boolean).join(' ').trim();
+  chosen[`D${row}`]=[s.prefix,s.first_name].filter(Boolean).join(' ').trim();chosen[`E${row}`]=s.last_name||'';
   chosen[`F${row}`]=`ม.${s.grade}/${s.room_no}`;
   let attended=0;
   for(let w=0;w<Math.min(20,dates.length);w++){
-    const st=book?s.statuses[w]:marks.get(dates[w])?.get(s.id);
+    const st=book?s.statuses?.[w]:marks.get(dates[w])?.get(s.id);
     const code=book?((st==='มา'||st==='สาย')?'/':st?'0':''):statusAbbr(st);
     if(code){chosen[`${column(7+w)}${row}`]=code;if(st==='มา'||st==='สาย')attended++;}
   }
-  if(book){chosen[`AA${row}`]=s.attended;chosen[`AG${row}`]=s.result==='รอประเมิน'?'':s.result;chosen[`AH${row}`]=s.result==='รอประเมิน'?'รอประเมิน':'';}else if(kind==='community'&&attended)chosen[`AA${row}`]=attended;
+  if(book){chosen[`AA${row}`]=s.recorded>0?s.attended:null;chosen[`AG${row}`]=s.result==='รอประเมิน'?'':s.result;chosen[`AH${row}`]=s.result==='รอประเมิน'?'รอประเมิน':'';}else if(kind==='community'&&attended)chosen[`AA${row}`]=attended;
  }
- if(!book&&kind==='community')chosen.AH6='ม=มา ส=สาย ล=ลา ข=ขาด (ช่องว่าง=ยังไม่ระบุ)';
+ if(!book&&kind==='community')chosen.AJ6='ม=มา ส=สาย ล=ลา ข=ขาด (ช่องว่าง=ยังไม่ระบุ)';
  else if(!book) changes['xl/worksheets/sheet2.xml'].AJ6='ช่องว่าง = ยังไม่มีข้อมูลเช็กชื่อ';
  const result=[];
  for(const entry of archive){
@@ -227,7 +233,7 @@ async function buildSingle(archive,opts,page,index,total){
    if(book&&entry.name==='xl/styles.xml'){const doc=new DOMParser().parseFromString(dec.decode(await uncompressed(entry)),'application/xml'),ns=doc.documentElement.namespaceURI,styles=doc.getElementsByTagNameNS(ns,'cellXfs')[0];for(const i of [49,50,51,55,56]){const style=styles.children[i];if(!style)continue;let align=style.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=doc.createElementNS(ns,'alignment');style.append(align);}align.setAttribute('wrapText','1');align.setAttribute('vertical','center');style.setAttribute('applyAlignment','1');}result.push(updateEntry(entry,new XMLSerializer().serializeToString(doc)));continue;}
    result.push(entry);continue;}
 
-  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,book?(entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null):null)));
+  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null)));
  }
  return packageZip(await keepOnlyActivitySheets(result,kind,book?.only||null,book?Math.max(24,page.length+4):45));
 }
@@ -259,10 +265,10 @@ export {getEntries,packageZip,updateEntry,uncompressed,crc32};
 
 export async function buildBookWorkbooks(data,details,label,part='all'){
  const kind=data.kind==='community'||data.kind==='scout'?'community':'club';
- if(data.calendar.weeks.length!==20)throw Error('ต้องตั้งปฏิทินกลาง 20 สัปดาห์ก่อนส่งออก');
+ // Missing calendar is valid for a draft export; do not invent dates or results.
  const r=await fetch(XLSX,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('ไม่พบต้นฉบับ Excel');
  const archive=getEntries(new Uint8Array(await r.arrayBuffer())),files=[],students=data.students;
- const opts={kind,term:data.term,year:data.year,activity:details.activity||data.label,students,sessions:[],book:{calendar:data.calendar.weeks,schedule:details.schedule,place:details.place||'โรงเรียนเทพศาลาประชาสรรค์',label}};
+ const opts={kind,term:data.term,year:data.year,activity:details.activity||data.label,students,sessions:[],book:{calendar:data.calendar?.weeks||[],schedule:details.schedule||[],place:details.place||'โรงเรียนเทพศาลาประชาสรรค์',label}};
  const schedule=kind==='community'?4:3,assessment=kind==='community'?5:2;
  if(part!=='assessment')files.push({name:'02_schedule.xlsx',blob:await buildSingle(archive,{...opts,book:{...opts.book,only:schedule}},[],0,1)});
  if(part!=='schedule'){

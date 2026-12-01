@@ -112,3 +112,9 @@ Authenticated form-data endpoints enforce homeroom / adviser scope server-side. 
 - Versioned book metadata with editable learning outcomes and schedule; grade/cohort-labeled pages, official cover logos, local photo collage and ordered Office ZIP.
 - Local offline PDF converter for the ZIP; no direct browser PDF service. Scout uses adapted community form until an official scout template is supplied.
 - Additive migration 0009; no existing records reset. 32 tests passed on local synthetic database.
+
+## 1.9.4 — Activity book download and name columns
+- Both legacy and activity-book XLSX exports put prefix + first name in D and surname in E; separate headings, widen the name columns, clear stale cells, remove manual print breaks, and define print areas for retained sheets.
+- Whole-book ZIP and PDF downloads use the latest authorized report and warn/confirm if the calendar, results, details, or images are incomplete. Unknown dates, marks, totals without recorded marks and pending pass/fail remain blank. Blank photos use a white JPEG in the existing photo template.
+- Direct PDF is generated locally as 216-dpi image pages (A4 portrait for cover/schedule/photos and landscape for assessment); it is not a pixel-exact Office conversion and text is not searchable. Large rosters paginate without losing names. Military year grouping remains 3 separate groups; unidentified military years must be corrected rather than guessed.
+- No schema changes. Actual uploaded attendance workbook was used for browser tests but not included in the patch. Photo DOCX template was unavailable in the partial source, so ZIP photo tests used a fixture matching its placeholder contract. No live D1 or Cloudflare deployment tests.

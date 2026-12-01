@@ -1,7 +1,7 @@
 // SchoolHub v1.9 — official-template activity book exports; all photographs stay on the device.
-import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.3';
-import {createPhotoDocx} from './photo-report.js?v=1.9.3';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.3';
+import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.4';
+import {createPhotoDocx} from './photo-report.js?v=1.9.4';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.4';
 const enc=new TextEncoder(),dec=new TextDecoder();
 export const activityLabels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -111,5 +111,14 @@ export function mountCollage(host,draft){
  if(draft.pending){const pending=draft.pending;msg.textContent='กำลังอ่านภาพ…';pending.then(()=>{if(draft.pending===pending)delete draft.pending;controls();msg.textContent='อ่านภาพเสร็จแล้ว';},error=>{if(draft.pending===pending)delete draft.pending;controls();msg.textContent=error.message;});}
  return async()=>{if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองดาวน์โหลดอีกครั้งหลังอ่านภาพเสร็จ');if(!draft.images.length)throw Error('กรุณาแนบภาพอย่างน้อย 1 ภาพ');draw();return new Promise((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('สร้างภาพไม่ได้')),'image/jpeg',.92));};
 }
-export async function photoDoc(data,d,imageBlob){const result=await createPhotoDocx({kind:data.kind==='scout'?'scout':data.kind,imageBlob,activity:d.photoActivity||d.activity||data.label,date:d.photoDate,place:d.place,details:d.photoDetails,advisor1:d.advisor1,advisor2:d.advisor2});return result.blob;}
-export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.3\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nConfidential student records. Use scripts/export-book-pdf.py locally to convert these original Office files into a single PDF; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
+export function bookWarnings(data,d,imageCount){const warnings=[];
+ if(data.calendar?.weeks?.length!==20)warnings.push('ยังไม่ได้ตั้งปฏิทินกลางครบ 20 สัปดาห์ (เว้นวันที่ที่ยังไม่มีข้อมูล)');
+ if(data.students.some(s=>s.result==='รอประเมิน'))warnings.push('ยังมีนักเรียนรอประเมิน (ไม่กำหนดผลผ่าน/ไม่ผ่านแทน)');
+ if(!data.students.length)warnings.push('ยังไม่มีรายชื่อนักเรียน');
+ if(!d.advisor1||!d.objectives||!d.schedule?.every(w=>String(w.task||'').trim())||d.schedule?.length!==20||!d.photoDate||!d.photoDetails)warnings.push('รายละเอียดกิจกรรมบางส่วนยังไม่ครบ (เว้นช่องว่างไว้)');
+ if(!imageCount)warnings.push('ยังไม่ได้แนบภาพกิจกรรม (สร้างหน้าภาพประกอบเปล่า)');
+ return warnings;
+}
+async function blankPhoto(){const c=document.createElement('canvas');c.width=1200;c.height=900;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้าภาพเปล่าไม่ได้')),'image/jpeg',.92));}
+export async function photoDoc(data,d,imageBlob){if(!imageBlob)imageBlob=await blankPhoto();const result=await createPhotoDocx({kind:data.kind==='scout'?'scout':data.kind,imageBlob,activity:d.photoActivity||d.activity||data.label,date:d.photoDate,place:d.place,details:d.photoDetails,advisor1:d.advisor1,advisor2:d.advisor2});return result.blob;}
+export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.4\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nConfidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
