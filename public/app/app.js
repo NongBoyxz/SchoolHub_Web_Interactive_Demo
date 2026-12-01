@@ -1,9 +1,10 @@
-import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.8.2';
-import {buildActivityForms} from './form-xlsx.js?v=1.8.2';
-import {mountPhotoReport} from './photo-report.js?v=1.8.2';
-// SchoolHub Live v1.8.2 — role-scoped teacher Excel import; no student data in static assets.
+import {activityLabels,downloadFile,coverDoc,mountCollage,photoDoc,exportBook} from './activity-book.js?v=1.9.0';
+import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.9.0';
+import {buildActivityForms} from './form-xlsx.js?v=1.9.0';
+import {mountPhotoReport} from './photo-report.js?v=1.9.0';
+// SchoolHub Live v1.9.0 — role-scoped teacher Excel import; no student data in static assets.
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toastElement=document.querySelector('#toast');
-const state={user:null,tab:'dashboard',students:[],clubs:[],rooms:[],users:[],teacher_rooms:[],teacher_clubs:[],dashboard:null,roomBreakdown:[],formOptions:null,studentTotal:0,audit:[],removalHistory:{items:[],total:0,page:1,page_size:50},removalHistoryPage:1,archived:[],importHistory:[],importDraft:null,clubImportDraft:null,clubImportHistory:[],allowedClubs:[],community:{room_id:'',date:'',term:1,items:[],dates:[]},attendance:{room:{id:'',date:'',term:1},club:{id:'',date:'',term:1}},page:1,query:'',roomFilter:'',clubFilter:'',busy:false};
+const state={user:null,tab:'dashboard',students:[],clubs:[],rooms:[],users:[],teacher_rooms:[],teacher_clubs:[],dashboard:null,roomBreakdown:[],formOptions:null,studentTotal:0,audit:[],removalHistory:{items:[],total:0,page:1,page_size:50},removalHistoryPage:1,archived:[],importHistory:[],importDraft:null,clubImportDraft:null,clubImportHistory:[],allowedClubs:[],community:{room_id:'',date:'',term:1,items:[],dates:[]},attendance:{scout:{room_id:'',date:'',term:1},room:{id:'',date:'',term:1},club:{id:'',date:'',term:1}},page:1,query:'',roomFilter:'',clubFilter:'',busy:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const allAdmin=()=>['super_admin','admin'].includes(state.user?.role);
 const canUseImport=()=>allAdmin()||(state.user?.role==='teacher'&&Number(state.user.can_import_excel)===1);
@@ -43,6 +44,7 @@ function showModal(title,content,onSubmit,options={}){
 }
 document.querySelector('#modal-close').onclick=()=>modal.close();
 function renderLogin(setup=false,loadError=''){
+ bookImages.clear();
  state.user=null;
  root.innerHTML=`<div class="login-bg"><main class="login-panel">
    <div class="brand brand-login">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live</small></span></div>
@@ -71,24 +73,28 @@ function passwordDialog(){
 }
 function navItem(key,emoji,label){return `<button class="nav-btn ${state.tab===key?'active':''}" data-tab="${key}"><span class="emoji">${emoji}</span>${esc(label)}</button>`;}
 function shell(content){
+ const bookKeys=kind=>['cover','schedule','assessment','photos','export'].map(page=>`book-${kind}-${page}`);
  const groups=[
   {label:'📚 นักเรียนและห้องเรียน',keys:['students','rooms',...(canUseImport()?['import']:[]),...(allAdmin()?['archived']:[])]},
-  {label:'🎯 ชุมนุม',keys:['clubs',...(canClubImport()?['club-import']:[]),'photo-club']},
-  {label:'🤝 บำเพ็ญประโยชน์',keys:['photo-community']},
-  {label:'✅ เช็กชื่อ',keys:['attendance-room','attendance-club','community-attendance']},
+  {label:'🎯 ชุมนุม',keys:['clubs',...(canClubImport()?['club-import']:[]),...bookKeys('club')]},
+  {label:'🤝 บำเพ็ญประโยชน์',keys:bookKeys('community')},
+  {label:'⚜️ ลูกเสือ (ม.1–3)',keys:bookKeys('scout')},
+  {label:'✅ เช็กชื่อ',keys:['attendance-room','attendance-club','community-attendance','attendance-scout']},
   {label:'📋 แบบฟอร์มและรายงาน',keys:['forms','export']},
-  ...(allAdmin()?[{label:'⚙️ ตั้งค่าระบบ',keys:['users','audit']}]:[])
+  ...(allAdmin()?[{label:'⚙️ ตั้งค่าระบบ',keys:['calendar','users','audit']}]:[])
  ];
  const tabs={students:['👥','รายชื่อนักเรียน'],rooms:['🏫','ห้องเรียน'],import:['📥','นำเข้านักเรียน'],archived:['🗂️','นักเรียนที่นำออก'],clubs:['🎯','รายชื่อชุมนุม'],
  'club-import':['🗃️','นำเข้าสมาชิก'],forms:['📋','แบบฟอร์มเวลาเรียน'],export:['📥','ส่งออกรายงาน'],users:['🔐','บัญชีและสิทธิ์'],audit:['🕘','ประวัติการแก้ไข'],
  'photo-club':['🖼️','ภาพประกอบชุมนุม'],'photo-community':['🖼️','ภาพประกอบบำเพ็ญ'],'attendance-room':['🏫','เช็กชื่อตามห้อง'],'attendance-club':['🎯','เช็กชื่อชุมนุม'],'community-attendance':['🤝','เช็กชื่อบำเพ็ญประโยชน์']};
+ Object.assign(tabs,{'calendar':['📅','ปฏิทินกลาง 20 สัปดาห์'],'attendance-scout':['⚜️','เช็กชื่อลูกเสือ']});
+ for(const kind of Object.keys(activityLabels))for(const [page,ico,label] of [['cover','📄','1. หน้าปกกิจกรรม'],['schedule','📅','2. ตารางจัดกิจกรรม'],['assessment','📋','3. แบบประเมิน'],['photos','🖼️','4. ภาพประกอบ'],['export','📥','ส่งออกเอกสารทั้งเล่ม']])tabs[`book-${kind}-${page}`]=[ico,label];
  const nav=navItem('dashboard','▦','ภาพรวม')+groups.map(group=>`<details class="nav-group" ${group.keys.includes(state.tab)?'open':''}><summary>${esc(group.label)}</summary><div class="nav-children">${group.keys.map(key=>navItem(key,...tabs[key])).join('')}</div></details>`).join('');
- root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.8.2</small></span></div></div>
+ root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.9.0</small></span></div></div>
  <nav class="nav" aria-label="เมนูหลัก">${nav}</nav>
  <div class="sidebar-foot"><strong>${esc(state.user.display_name)}</strong><p class="sub">${esc(currentRole())}</p><button id="change-password">เปลี่ยนรหัสผ่าน</button><button id="logout">ออกจากระบบ</button></div></aside>
  <button class="nav-backdrop" id="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
  <div class="main"><header class="topbar"><div class="row"><button id="menu-toggle" class="btn mobile-header" aria-label="เปิดเมนู">☰</button><div><h1>${schoolName} <span class="muted mini">/ SchoolHub</span></h1><p class="sub">ปีการศึกษา 2569</p></div></div><div class="user-block"><button id="quick-attendance" class="btn" type="button">✅ เช็กชื่อ</button><span class="role-pill">${esc(currentRole())}</span><div class="avatar">${esc(state.user.display_name.charAt(0))}</div></div></header>
- <main class="page">${content}<p class="footer-note">SchoolHub v1.8.2 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
+ <main class="page">${content}<p class="footer-note">SchoolHub v1.9.0 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
  root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.page=1;root.querySelector('#sidebar').classList.remove('open');loadTab();});
  root.querySelector('#quick-attendance').onclick=()=>{state.tab=state.rooms.length?'attendance-room':state.clubs.length?'attendance-club':'community-attendance';loadTab();};
  root.querySelector('#change-password').onclick=()=>passwordDialog();
@@ -104,10 +110,11 @@ function renderDashboard(){const d=state.dashboard||{};const stats=[['👨‍�
  <div class="kpis">${stats.map(([ico,label,n])=>`<div class="card kpi"><div class="symbol">${ico}</div><p class="sub">${label}</p><div class="number">${n??0}</div></div>`).join('')}</div>
  <section class="card section stack"><div class="row between"><h3>จำนวนนักเรียนแยกตามห้องเรียน</h3><span class="tag neutral">${state.roomBreakdown.length} ห้องในขอบเขต</span></div>
  <div class="room-summary-grid">${state.roomBreakdown.map(r=>`<div class="room-summary"><strong>ม.${r.grade}/${r.room_no}</strong><span>${Number(r.students).toLocaleString('th-TH')} คน</span></div>`).join('')||'<p class="sub">ยังไม่มีห้องเรียนที่ได้รับมอบหมาย</p>'}</div></section>
- <div class="split section"><section class="card stack"><h3>เริ่มจัดการข้อมูล</h3><p class="sub">ข้อมูลถูกบันทึกในฐานข้อมูลจริง ไม่หายเมื่อรีเฟรช</p>
+ ${allAdmin()?'<section class="card section stack" id="assessment-overview"></section>':''}<div class="split section"><section class="card stack"><h3>เริ่มจัดการข้อมูล</h3><p class="sub">ข้อมูลถูกบันทึกในฐานข้อมูลจริง ไม่หายเมื่อรีเฟรช</p>
    <div class="actions"><button class="btn primary" data-goto="students">จัดการนักเรียน →</button><button class="btn" data-goto="clubs">ดูชุมนุม</button><button class="btn" data-goto="export">ส่งออก CSV</button></div></section>
-   <section class="card stack"><h3>ขอบเขตของเวอร์ชันนี้</h3><p class="sub">✅ ล็อกอิน • D1 • นักเรียน/ชุมนุม • นำเข้า Excel • เช็กชื่อบำเพ็ญประโยชน์รายวัน • ประวัติ</p><p class="sub">⏳ Google Login, ตารางกิจกรรมกลาง 20 สัปดาห์, เช็กชื่อชุมนุม และประเมินผลจะพัฒนาต่อ</p></section></div>`);
+   <section class="card stack"><h3>ขอบเขตของเวอร์ชันนี้</h3><p class="sub">✅ ล็อกอิน • D1 • นักเรียน/ชุมนุม • นำเข้า Excel • เช็กชื่อบำเพ็ญประโยชน์รายวัน • ประวัติ</p><p class="sub">ปฏิทินกลาง 20 สัปดาห์ • เช็กชื่อชุมนุม/บำเพ็ญ/ลูกเสือ • ประเมินผล 80%</p></section></div>`);
  root.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.goto;loadTab();});
+ if(allAdmin())mountAssessmentOverview(root.querySelector('#assessment-overview'));
 }
 function selectRoomOptions(placeholder='ทุกห้อง',id=''){return `<option value="">${esc(placeholder)}</option>`+state.rooms.map(r=>`<option value="${esc(r.id)}" ${String(id)===String(r.id)?'selected':''}>ม.${r.grade}/${r.room_no} (${r.year})</option>`).join('');}
 function selectClubOptions(placeholder='ทุกชุมนุม',id=''){return `<option value="">${esc(placeholder)}</option>`+state.clubs.filter(c=>c.active).map(c=>`<option value="${esc(c.id)}" ${String(id)===String(c.id)?'selected':''}>${esc(c.name)} ${c.capacity?`(${c.members}/${c.capacity})`:''}</option>`).join('');}
@@ -576,7 +583,7 @@ function renderClubImportPreview(plan){
 }
 const thailandDate=()=>new Date(Date.now()+7*3600000).toISOString().slice(0,10);
 const attendanceStates=['มา','สาย','ลา','ขาด'];
-const attendanceLabel={room:'ห้องเรียน',club:'ชุมนุม',community:'บำเพ็ญประโยชน์'};
+const attendanceLabel={room:'ห้องเรียน',club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const displayStudentName=s=>[s.prefix,s.first_name,s.last_name].filter(Boolean).join(' ').trim();
 function attendancePills(person){
  return `<div class="attendance-tap" role="group" aria-label="เช็กชื่อ ${esc(displayStudentName(person))}">
@@ -589,10 +596,10 @@ function attendanceSummary(counts){
 async function showCommunity(){return showUnifiedAttendance('community');}
 async function showActivityAttendance(kind){return showUnifiedAttendance(kind);}
 async function showUnifiedAttendance(kind){
- if(!['room','club','community'].includes(kind))throw Error('ประเภทการเช็กชื่อไม่ถูกต้อง');
- const community=kind==='community';
- const config=community?state.community:state.attendance[kind];
- const targets=kind==='club'?state.clubs.filter(c=>c.active):state.rooms;
+ if(!['room','club','community','scout'].includes(kind))throw Error('ประเภทการเช็กชื่อไม่ถูกต้อง');
+ const community=kind==='community'||kind==='scout';
+ const config=kind==='community'?state.community:state.attendance[kind];
+ const targets=kind==='club'?state.clubs.filter(c=>c.active):state.rooms.filter(r=>kind!=='scout'||r.grade<=3);
  const label=attendanceLabel[kind];
  if(!targets.length){shell(`${title('เช็กชื่อ'+label,'ไม่มีรายชื่อในขอบเขตที่ได้รับมอบหมาย')}<section class="card"><p>ยังไม่มี${kind==='club'?'ชุมนุม':'ห้องเรียน'}ที่ได้รับมอบหมาย กรุณาให้ผู้ดูแลตรวจสิทธิ์ของบัญชี</p></section>`);return;}
  const previous=community?config.room_id:config.id;
@@ -600,9 +607,13 @@ async function showUnifiedAttendance(kind){
  if(community)config.room_id=selected;else config.id=selected;
  if(!config.date)config.date=thailandDate();
  const params=new URLSearchParams(community?{room_id:selected,date:config.date}:{kind,id:selected,date:config.date});
- const days=community?'community/dates?room_id='+encodeURIComponent(selected):'attendance/dates?kind='+kind+'&id='+encodeURIComponent(selected);
- const [data,history]=await Promise.all([api((community?'community/attendance?':'attendance/roster?')+params),api(days)]);
+ const days=community?kind+'/dates?room_id='+encodeURIComponent(selected):'attendance/dates?kind='+kind+'&id='+encodeURIComponent(selected);
+ const [data,history]=await Promise.all([api((community?kind+'/attendance?':'attendance/roster?')+params),api(days)]);
  if(data.term)config.term=Number(data.term);
+ const targetYear=targets.find(t=>t.id===selected).year;
+ const calendar=kind==='room'?{weeks:[]}:await api(`calendar?year=${targetYear}&term=${config.term}`);
+ const auto=calendar.weeks.find(w=>w.date===config.date&&w.type!=='regular'&&w.date<=thailandDate());
+ if(auto){data.counts={มา:data.items.length,สาย:0,ลา:0,ขาด:0,'ยังไม่ระบุ':0};for(const s of data.items){s.status='มา';s.marked_by='ปฏิทินกลาง (อัตโนมัติ)';}}
  const rows=data.items.map(s=>`<tr data-person="${esc(s.id)}"><td>${s.roll_no??'—'}</td><td>${esc(s.student_no)}</td>
  <td>${esc(displayStudentName(s))}${kind==='club'?`<div class="mini sub">ม.${esc(s.grade)}/${esc(s.room_no)}</div>`:''}</td>
  <td>${attendancePills(s)}</td><td class="mini" data-last-editor>${esc(s.marked_by||'—')}</td></tr>`).join('');
@@ -621,7 +632,7 @@ async function showUnifiedAttendance(kind){
  <span class="tag neutral">นักเรียน ${data.items.length} คน</span></div>
  <p id="attendance-download-result" class="sub" role="status" aria-live="polite">ใช้รูปแบบเอกสารเดียวกับเมนู “แบบฟอร์มเวลาเรียน” • แยกเฉพาะกิจกรรมนี้</p>
  <div class="row" id="attendance-counts"><strong>สรุปสถานะ:</strong>${attendanceSummary(data.counts)}</div>
- <p class="sub">แตะสถานะเพื่อบันทึกลง D1 ทันที • “—” คือยังไม่ระบุ ไม่ถือเป็นขาดเรียน • ดาวน์โหลด Excel รวมรายการเช็กชื่อในภาคเรียนที่เลือก</p>
+ ${auto?'<div class="banner">วันหยุด/สอบ/ปิดภาคเรียน: ระบบนับมาอัตโนมัติ ไม่ต้องเช็กชื่อ</div>':''}<p class="sub">แตะสถานะเพื่อบันทึกลง D1 ทันที • “—” คือยังไม่ระบุ ไม่ถือเป็นขาดเรียน • ดาวน์โหลด Excel รวมรายการเช็กชื่อในภาคเรียนที่เลือก</p>
  <div class="table-wrap"><table class="data-table attendance-table quick-attendance"><thead><tr><th>เลขที่</th><th>เลขประจำตัว</th><th>ชื่อ-นามสกุล</th><th>สถานะ</th><th>ผู้บันทึก</th></tr></thead><tbody>${rows}</tbody></table></div></section>
  <section class="card stack section"><h3>วันที่เคยเช็กชื่อ (100 วันล่าสุด)</h3><div class="attendance-day-chips">${history.items.length?history.items.map(h=>`<button class="btn small" data-att-date="${esc(h.date)}" type="button">${esc(h.date)} • ภาค ${h.term} • ${h.marked} คน</button>`).join(''):'ยังไม่มีวันที่บันทึก'}</div></section>`);
  const $=id=>root.querySelector('#'+id);
@@ -637,13 +648,14 @@ async function showUnifiedAttendance(kind){
  });
  root.querySelectorAll('[data-person]').forEach(row=>{
    const person=data.items.find(s=>s.id===row.dataset.person);if(!person)return;
+   if(auto){row.querySelectorAll('.att-tap').forEach(button=>button.disabled=true);return;}
    row.querySelectorAll('.att-tap').forEach(button=>button.onclick=async()=>{
      if(row.dataset.busy==='1')return;
      row.dataset.busy='1';row.querySelectorAll('.att-tap').forEach(item=>item.disabled=true);
      const status=button.dataset.status||null;
      try{
        const payload={date:config.date,term:config.term,student_id:person.id,status,version:person.attendance_version};
-       const result=community?await post('community/mark',{...payload,room_id:selected}):await post('attendance/mark',{...payload,kind,id:selected});
+       const result=community?await post(kind+'/mark',{...payload,room_id:selected}):await post('attendance/mark',{...payload,kind,id:selected});
        const old=person.status||'ยังไม่ระบุ',next=status||'ยังไม่ระบุ';
        data.counts[old]=Math.max(0,data.counts[old]-1);
        data.counts[next]=(data.counts[next]||0)+1;
@@ -666,6 +678,7 @@ async function showUnifiedAttendance(kind){
      const term=Number(config.term),formKind=kind==='room'?'room':kind;
      const formData=await api(`forms/data?kind=${formKind}&id=${encodeURIComponent(selected)}&term=${term}`);
      const activity=kind==='room'?`เช็กชื่อตามห้อง ${formData.label}`:kind==='community'?`บำเพ็ญประโยชน์ ${formData.label}`:formData.label;
+     if(kind!=='room'){const report=await api(`books?kind=${kind}&id=${encodeURIComponent(selected)}&year=${formData.year}&term=${term}`);const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.9.0');if(blank)report.students=[];const files=await buildBookWorkbooks(report,report.details,activityLabels[kind]);for(const f of files.filter(f=>f.name.startsWith('03_')))downloadFile(f.blob,f.name);status.textContent='สร้างแบบประเมิน'+activityLabels[kind]+'แล้ว';return;}
      const result=await buildActivityForms({kind:formKind,term,year:Number(formData.year),activity,startDate:'',
        students:blank?[]:formData.students,sessions:blank?[]:formData.sessions,sessionCount:blank?0:formData.sessionCount||0});
      const link=document.createElement('a'),url=URL.createObjectURL(result.blob);
@@ -724,11 +737,49 @@ function renderForms(){
   }catch(e){status.textContent='ดาวน์โหลดไม่สำเร็จ: '+e.message;notify(e.message);}finally{button.disabled=false;}
  };
 }
+
+const yearChoices=()=>[...new Set(state.rooms.map(r=>r.year))].sort((a,b)=>b-a);
+const termOptions=t=>`<option value="1" ${t===1?'selected':''}>ภาคเรียน 1</option><option value="2" ${t===2?'selected':''}>ภาคเรียน 2</option>`;
+const yearOptions=y=>yearChoices().map(x=>`<option value="${x}" ${x===y?'selected':''}>${x}</option>`).join('');
+const weekTypes={regular:'จัดกิจกรรม',holiday:'วันหยุด (นับมา)',exam:'สอบ (นับมา)',closed:'ปิดภาคเรียน (นับมา)'};
+let calendarSelection={year:2569,term:2};
+async function showCalendar(){if(!allAdmin()){state.tab='dashboard';return loadTab();}const {year,term}=calendarSelection,cal=await api(`calendar?year=${year}&term=${term}`);const weeks=cal.weeks.length?cal.weeks:Array.from({length:20},(_,i)=>({week:i+1,date:'',type:'regular',note:''}));
+ shell(`${title('ปฏิทินกลาง 20 สัปดาห์','Admin กำหนดวันที่กลางสำหรับชุมนุม บำเพ็ญประโยชน์ และลูกเสือ')}
+ <section class="card stack"><div class="grid2"><label class="field"><span>ปีการศึกษา</span><select id="cal-year">${yearOptions(year)}</select></label><label class="field"><span>ภาคเรียน</span><select id="cal-term">${termOptions(term)}</select></label></div><div class="banner">วันหยุด วันสอบ และปิดภาคเรียนจะนับมาเมื่อถึงวันที่กำหนด ไม่แก้ประวัติเช็กชื่อเดิม</div><div class="row"><label class="field"><span>วันเริ่มสัปดาห์ที่ 1</span><input id="cal-start" type="date" value="${esc(weeks[0].date)}"></label><button id="cal-fill" class="btn">เติมวันที่ทุก 7 วัน</button></div><form id="cal-form" class="stack"><div class="table-wrap"><table class="data-table"><thead><tr><th>สัปดาห์</th><th>วันที่</th><th>ประเภท</th><th>หมายเหตุ</th></tr></thead><tbody>${weeks.map((w,i)=>`<tr data-week="${i}"><td>${i+1}</td><td><input type="date" name="date" value="${esc(w.date)}" required></td><td><select name="type">${Object.entries(weekTypes).map(([v,label])=>`<option value="${v}" ${w.type===v?'selected':''}>${label}</option>`).join('')}</select></td><td><input name="note" maxlength="120" value="${esc(w.note)}"></td></tr>`).join('')}</tbody></table></div><button class="btn primary" type="submit">บันทึกปฏิทินกลาง</button></form></section>`);
+ const q=id=>root.querySelector('#'+id);q('cal-year').onchange=q('cal-term').onchange=()=>{calendarSelection={year:Number(q('cal-year').value),term:Number(q('cal-term').value)};loadTab();};q('cal-fill').onclick=()=>{const d=q('cal-start').value;if(!d)return notify('กรุณาเลือกวันเริ่ม');root.querySelectorAll('[data-week]').forEach((row,i)=>{const date=new Date(d+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+7*i);row.querySelector('[name=date]').value=date.toISOString().slice(0,10);});};q('cal-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const rows=[...root.querySelectorAll('[data-week]')].map(row=>Object.fromEntries([...row.querySelectorAll('input,select')].map(x=>[x.name,x.value])));await post('calendar',{year,term,version:cal.version,weeks:rows});notify('บันทึกปฏิทินแล้ว');await loadTab();}catch(err){notify(err.message);button.disabled=false;}};}
+async function mountAssessmentOverview(host){if(!host)return;host.innerHTML=`<h3>ผลประเมินแยกตามห้องเรียน (80%)</h3><div class="grid3"><label class="field"><span>กิจกรรม</span><select id="ov-kind">${Object.entries(activityLabels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label class="field"><span>ปีการศึกษา</span><select id="ov-year">${yearOptions(yearChoices()[0]||2569)}</select></label><label class="field"><span>ภาคเรียน</span><select id="ov-term">${termOptions(2)}</select></label></div><div id="ov-results"></div>`;let token=0;const refresh=async()=>{const n=++token,out=host.querySelector('#ov-results');out.textContent='กำลังโหลดผลประเมิน…';try{const d=await api(`assessment/overview?kind=${host.querySelector('#ov-kind').value}&year=${host.querySelector('#ov-year').value}&term=${host.querySelector('#ov-term').value}`);if(n!==token)return;out.innerHTML=(d.configured?'':'<p class="warning-box">ยังไม่ได้ตั้งปฏิทิน 20 สัปดาห์ จึงยังไม่ประเมิน</p>')+table(['ห้อง','ทั้งหมด','ผ่าน','ไม่ผ่าน','รอประเมิน'],d.items.map(r=>`<tr><td>ม.${r.grade}/${r.room_no}</td><td>${r.total}</td><td><span class="tag">${r.passed}</span></td><td><span class="tag warning">${r.failed}</span></td><td>${r.pending}</td></tr>`).join(''));}catch(e){if(n===token)out.textContent=e.message;}};host.querySelectorAll('select').forEach(s=>s.onchange=refresh);await refresh();}
+const bookSelection={};const bookImages=new Map();
+async function showBook(kind,page){if(!activityLabels[kind])return;const label=activityLabels[kind],targets=kind==='club'?state.clubs.filter(c=>c.active):state.rooms.filter(r=>kind!=='scout'||r.grade<=3);if(!targets.length){shell(title(label,'ไม่มีข้อมูลในขอบเขตที่รับผิดชอบ'));return;}
+ const selection=bookSelection[kind]||{id:targets[0].id,term:2};if(!targets.some(t=>t.id===selection.id))selection.id=targets[0].id;bookSelection[kind]=selection;const target=targets.find(t=>t.id===selection.id),year=target.year,term=selection.term,id=target.id,data=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`),d=data.details;
+ const key=`${state.user.id}:${kind}:${id}:${year}:${term}`,draft=bookImages.get(key)||{images:[]};bookImages.set(key,draft);
+ const pages={cover:'1. หน้าปกกิจกรรม',schedule:'2. ตารางจัดกิจกรรม',assessment:'3. แบบประเมิน',photos:'4. ภาพประกอบ',export:'ส่งออกเอกสารทั้งเล่ม'};
+ const field=(name,caption,val,max=90)=>`<label class="field"><span>${caption}</span><input name="${name}" value="${esc(val)}" maxlength="${max}"></label>`;
+ const textarea=(name,caption,val,max)=>`<label class="field"><span>${caption}</span><textarea name="${name}" rows="4" maxlength="${max}">${esc(val)}</textarea></label>`;
+ const counts={pass:data.students.filter(s=>s.result==='ผ').length,fail:data.students.filter(s=>s.result==='มผ').length,pending:data.students.filter(s=>s.result==='รอประเมิน').length};
+ shell(`${title(label+' — '+pages[page],'จัดทำเล่มตามแบบฟอร์มโรงเรียน • ปีการศึกษา '+year)}<section class="card stack"><div class="grid2"><label class="field"><span>${kind==='club'?'ชุมนุม':'ห้องเรียน'}</span><select id="book-target">${targets.map(t=>`<option value="${esc(t.id)}" ${t.id===id?'selected':''}>${esc(kind==='club'?t.name:`ม.${t.grade}/${t.room_no}`)} (${t.year})</option>`).join('')}</select></label><label class="field"><span>ภาคเรียน</span><select id="book-term">${termOptions(term)}</select></label></div><div class="actions">${Object.entries(pages).map(([p,l])=>`<button class="btn ${p===page?'primary':''}" data-book-page="${p}">${l}</button>`).join('')}</div>${data.calendar.weeks.length!==20?'<div class="warning-box">ยังไม่ได้ตั้งปฏิทินกลาง 20 สัปดาห์ • กรุณาให้ Admin กำหนดก่อนส่งออกแบบประเมิน</div>':''}<div class="row"><span class="tag neutral">ทั้งหมด ${data.students.length}</span><span class="tag">ผ่าน ${counts.pass}</span><span class="tag warning">ไม่ผ่าน ${counts.fail}</span><span class="tag neutral">รอประเมิน ${counts.pending}</span></div></section>
+ <form id="book-form" class="card section stack">
+ ${page==='cover'?`${field('activity','ชื่อกิจกรรม',d.activity||data.label)}<div class="grid2">${field('advisor1','ครูที่ปรึกษาคนที่ 1',d.advisor1,80)}${field('advisor2','ครูที่ปรึกษาคนที่ 2',d.advisor2,80)}</div>${textarea('objectives','ผลการเรียนรู้ของกิจกรรม (แก้ไขได้ตามกิจกรรม)',d.objectives,300)}<button type="button" class="btn" id="book-part">ดาวน์โหลดหน้าปก (.docx)</button>`:''}
+ ${page==='schedule'?`${field('place','สถานที่จัดกิจกรรม',d.place||schoolName)}<div class="table-wrap"><table class="data-table"><thead><tr><th>สัปดาห์</th><th>วันที่</th><th>รายการปฏิบัติ</th><th>หมายเหตุ</th></tr></thead><tbody>${d.schedule.map((w,i)=>`<tr><td>${i+1}</td><td>${esc(data.calendar.weeks[i]?.date||'—')}<div class="mini">${esc(weekTypes[data.calendar.weeks[i]?.type]||'')}</div></td><td><input name="task${i}" maxlength="180" value="${esc(w.task)}"></td><td><input name="note${i}" maxlength="100" value="${esc(w.note)}"></td></tr>`).join('')}</tbody></table></div><button type="button" class="btn" id="book-part">ดาวน์โหลดตาราง (.xlsx)</button>`:''}
+ ${page==='assessment'?`<label class="field"><span>แบ่งหน้าประเมิน</span><select name="grouping"><option value="all" ${d.grouping==='all'?'selected':''}>รวมทั้งหมด</option><option value="grade" ${d.grouping==='grade'?'selected':''}>แยกตามระดับชั้น</option><option value="cohort" ${d.grouping==='cohort'?'selected':''}>แยกตามระดับชั้นและตั้งชื่อรุ่นปีเอง</option></select></label><div class="grid3">${[1,2,3,4,5,6].map(g=>field('cohort'+g,'ชื่อรุ่นปีสำหรับ ม.'+g,d.cohortLabels?.[g-1]||'',30)).join('')}</div><p class="mini sub">กรอกชื่อรุ่นเอง เช่น ปี 1, ปี 2, ปี 3 เมื่อเลือกแยกรุ่นปี • ไม่เดารุ่นจากระดับชั้น</p><p class="sub">มา/สาย = 1 • ลา/ขาด = 0 • วันหยุด/สอบ/ปิดภาคเรียน = มา • ผ่าน 16/20 เมื่อครบข้อมูล 20 สัปดาห์</p>${table(['เลขที่','เลขประจำตัว','ชื่อ-นามสกุล','ชั้น','มา/สาย','บันทึกแล้ว','ผล'],data.students.map(s=>`<tr><td>${s.roll_no??'—'}</td><td>${esc(s.student_no)}</td><td>${esc(displayStudentName(s))}</td><td>ม.${s.grade}/${s.room_no}</td><td>${s.attended}/20</td><td>${s.recorded}/20</td><td>${esc(s.result)}</td></tr>`).join(''))}<button type="button" class="btn" id="book-part">ดาวน์โหลดแบบประเมิน (.xlsx)</button>`:''}
+ ${page==='photos'?`<div id="book-collage"></div>${field('photoActivity','ชื่อกิจกรรมในหน้าภาพ',d.photoActivity||d.activity||data.label)}${field('photoDate','วันที่ทำกิจกรรม (วันเดียวหรือช่วงวันที่)',d.photoDate,35)}${field('place','สถานที่',d.place||schoolName)}${textarea('photoDetails','ลักษณะการทำกิจกรรมพอสังเขป',d.photoDetails,240)}<button type="button" id="book-part" class="btn">ดาวน์โหลดภาพประกอบ (.docx)</button><p class="sub">ภาพไม่ถูกส่งขึ้น D1 • เก็บชั่วคราวในแท็บนี้จนออกจากระบบหรือรีเฟรช</p>`:''}
+ ${page==='export'?`<h3>ส่งออกเอกสารตามลำดับเล่ม</h3><p>1. หน้าปก Word → 2. ตารางกิจกรรม Excel → 3. แบบประเมิน Excel → 4. ภาพประกอบ Word</p><p class="sub">ผลประเมินและปฏิทินดึงจาก D1 ล่าสุด • ภาพที่เลือกไว้ ${draft.images.length} ภาพ</p><div id="book-collage"></div><button type="button" id="book-export" class="btn primary">ดาวน์โหลดทั้งเล่ม ZIP (Word + Excel)</button>${kind==='scout'?'<p class="warning-box">ยังไม่มีต้นฉบับลูกเสือเฉพาะประเภท • เอกสารใช้แม่แบบบำเพ็ญประโยชน์ที่ปรับชื่อเป็นลูกเสือ โปรดตรวจและอนุมัติก่อนใช้</p>':''}<p class="warning-box">PDF รวมทั้งเล่ม: ใช้สคริปต์แปลงไฟล์แบบออฟไลน์ในชุดอัปเดตบน Ubuntu/Windows เพื่อรักษาแบบฟอร์มต้นฉบับและไม่ส่งข้อมูลนักเรียนออกนอกระบบ</p>`:''}
+ ${page!=='export'?'<button type="submit" class="btn primary">บันทึกรายละเอียดลงระบบ</button>':''}<p role="status" id="book-msg" class="sub"></p></form>`);
+ const q=id=>root.querySelector('#'+id),form=q('book-form');let image=()=>Promise.reject(Error('กรุณาแนบภาพ'));if(q('book-collage'))image=mountCollage(q('book-collage'),draft);
+ function edited(){const vals=getForm(form),details={...d};for(const k of ['activity','advisor1','advisor2','objectives','place','grouping','photoActivity','photoDate','photoDetails'])if(k in vals)details[k]=vals[k];if(page==='assessment')details.cohortLabels=Array.from({length:6},(_,i)=>vals['cohort'+(i+1)]||'');if(page==='schedule')details.schedule=d.schedule.map((w,i)=>({task:vals['task'+i]||'',note:vals['note'+i]||''}));return details;}
+ async function save(){const details=edited();const r=await post('books',{kind,id,year,term,version:data.version,details});data.version=r.version;Object.assign(d,details);return details;}
+ q('book-target').onchange=q('book-term').onchange=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?')){q('book-target').value=id;q('book-term').value=String(term);return;}selection.id=q('book-target').value;selection.term=Number(q('book-term').value);loadTab();};root.querySelectorAll('[data-book-page]').forEach(b=>b.onclick=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=`book-${kind}-${b.dataset.bookPage}`;loadTab();});
+ form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('[type=submit]');b.disabled=true;try{await save();q('book-msg').textContent='บันทึกเรียบร้อย';}catch(err){q('book-msg').textContent=err.message;}finally{b.disabled=false;}};
+ if(q('book-part'))q('book-part').onclick=async()=>{const b=q('book-part');b.disabled=true;try{const details=edited();if(page==='cover')downloadFile(await coverDoc(data,details),'01_cover.docx');if(page==='photos')downloadFile(await photoDoc(data,details,await image()),'04_photos.docx');if(page==='schedule'||page==='assessment'){const {buildBookWorkbooks,packageZip,crc32}=await import('./form-xlsx.js?v=1.9.0');const files=(await buildBookWorkbooks(data,details,label)).filter(f=>f.name.startsWith(page==='schedule'?'02_':'03_'));if(files.length===1)downloadFile(files[0].blob,files[0].name);else{const entries=await Promise.all(files.map(async f=>{const packed=new Uint8Array(await f.blob.arrayBuffer());return {name:f.name,packed,method:0,crc:crc32(packed),plainSize:packed.length};}));downloadFile(packageZip(entries),'03_assessments.zip');}}q('book-msg').textContent='สร้างเอกสารแล้ว';}catch(e){q('book-msg').textContent=e.message;}finally{b.disabled=false;}};
+ if(q('book-export'))q('book-export').onclick=async()=>{const b=q('book-export');b.disabled=true;try{const fresh=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`);downloadFile(await exportBook(fresh,fresh.details,await image()),`SchoolHub_${kind}_${year}_T${term}_book.zip`);q('book-msg').textContent='สร้างชุดเอกสารแล้ว';}catch(e){q('book-msg').textContent=e.message;}finally{b.disabled=false;}};
+}
 async function loadTab(reload=false){if(!state.user)return;
  loading();try{
    // Read lookup tables on every navigation to reflect latest changes across users.
    const [rooms,clubs]=await Promise.all([api('rooms'),api('clubs')]);state.rooms=rooms.items;state.clubs=clubs.items;
+   if(state.tab.startsWith('book-')){const [,kind,page]=state.tab.split('-');await showBook(kind,page);return;}
    switch(state.tab){
+    case 'calendar':await showCalendar();break;
+    case 'attendance-scout':await showActivityAttendance('scout');break;
     case 'dashboard':{const [summary,breakdown]=await Promise.all([api('dashboard'),api('dashboard/rooms')]);state.dashboard=summary;state.roomBreakdown=breakdown.items;renderDashboard();break;}
     case 'archived':{if(!allAdmin()){state.tab='dashboard';return loadTab();}const params=new URLSearchParams({page:String(state.page),q:state.query});state.archived=(await api('students/archived?'+params)).items;renderArchived();break;}
     case 'club-import':{if(!canClubImport()){state.tab='dashboard';return loadTab();}const [allowed,hist]=await Promise.all([api('club-import/allowed'),api('club-import/history')]);state.allowedClubs=allowed.items;state.clubImportHistory=hist.items;renderClubImport();break;}

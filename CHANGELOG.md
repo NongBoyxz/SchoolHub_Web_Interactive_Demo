@@ -85,3 +85,10 @@ Authenticated form-data endpoints enforce homeroom / adviser scope server-side. 
 - API `forms/data?kind=room` ดึงบันทึกเช็กชื่อตามห้องที่มีจริง, รักษาการตรวจสิทธิ์ครูในเซิร์ฟเวอร์
 - เอาข้อความและลิงก์เว็บจำลองเดิมออกจาก UI; เพิ่ม cache-bust version 1.8.1
 - ไม่มี migration; ไม่เขียนทับหรือรีเซ็ตข้อมูล D1; Regression tests 27/27
+
+## 1.9.0 — Activity books
+- Central versioned 20-week calendar, holiday/exam/closure derived attendance, final 16/20 assessment when all weeks resolved.
+- Admin per-room assessment overview; separate room-scoped scout attendance (grades 1–3).
+- Versioned book metadata with editable learning outcomes and schedule; grade/cohort-labeled pages, official cover logos, local photo collage and ordered Office ZIP.
+- Local offline PDF converter for the ZIP; no direct browser PDF service. Scout uses adapted community form until an official scout template is supplied.
+- Additive migration 0009; no existing records reset. 32 tests passed on local synthetic database.

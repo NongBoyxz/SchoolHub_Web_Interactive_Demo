@@ -183,7 +183,7 @@ async function formsOptions(db,user) {
 }
 async function formsData(db,user,url) {
  const kind=required(url.searchParams.get('kind'),'ประเภทกิจกรรม',30);
- if(!['club','community','other','room'].includes(kind))throw error('ประเภทแบบฟอร์มไม่ถูกต้อง');
+ if(!['club','community','other','room','scout'].includes(kind))throw error('ประเภทแบบฟอร์มไม่ถูกต้อง');
  const targetId=required(url.searchParams.get('id'),'ห้องหรือชุมนุม',80);
  const term=Number(url.searchParams.get('term')||2);
  if(![1,2].includes(term))throw error('ภาคเรียนไม่ถูกต้อง');
@@ -200,6 +200,7 @@ async function formsData(db,user,url) {
  } else {
    const room=await db.prepare('SELECT id,year,grade,room_no FROM rooms WHERE id=?').bind(targetId).first();
    if(!room)throw error('ไม่พบห้องเรียน',404);
+   if(kind==='scout'&&room.grade>3)throw error('ลูกเสือสำหรับ ม.1–3 เท่านั้น',403);
    if(!await visibleRoom(db,user,targetId))throw error('ไม่มีสิทธิ์ดาวน์โหลดรายชื่อห้องนี้',403,'FORBIDDEN');
    label=`ม.${room.grade}/${room.room_no}`;year=room.year;
    roster=await db.prepare(`SELECT s.id,s.student_no,s.roll_no,s.prefix,s.first_name,s.last_name,r.grade,r.room_no
@@ -216,13 +217,14 @@ async function formsData(db,user,url) {
      sessions.push({date:day.date,marks:statuses.results});
    }
  }
- if(kind==='community') {
-   const seen=await db.prepare(`SELECT cs.id,cs.activity_date AS date FROM community_sessions cs
+ if(kind==='community'||kind==='scout') {
+   const table=kind==='scout'?'scout':'community';
+   const seen=await db.prepare(`SELECT cs.id,cs.activity_date AS date FROM ${table}_sessions cs
      WHERE cs.room_id=? AND cs.term=? ORDER BY cs.activity_date ASC LIMIT 200`).bind(targetId,term).all();
    sessionCount=seen.results.length;
    // Absence of a row means 'ยังไม่ระบุ', NOT absence from school.
    for(const day of seen.results.slice(0,20)) {
-     const statuses=await db.prepare(`SELECT a.student_id,a.status FROM community_attendance a
+     const statuses=await db.prepare(`SELECT a.student_id,a.status FROM ${table}_attendance a
         WHERE a.session_id=? AND a.status IS NOT NULL`).bind(day.id).all();
      sessions.push({date:day.date,marks:statuses.results});
    }
@@ -1092,6 +1094,109 @@ async function communityMark(db,user,request) {
   }
   return {ok:true,version:v+1,status,marked_at:now};
 }
+async function scoutRoom(db,user,roomId) {
+  const room=await db.prepare('SELECT id,year,grade,room_no FROM rooms WHERE id=?').bind(roomId).first();
+  if(!room)throw error('ไม่พบห้องเรียน',404);
+  if(room.grade>3)throw error('ลูกเสือสำหรับ ม.1–3 เท่านั้น',403,'SCOUT_GRADE');
+  if(!await visibleRoom(db,user,roomId))throw error('เช็กชื่อได้เฉพาะห้องที่ได้รับมอบหมาย',403,'ROOM_SCOPE');
+  return room;
+}
+async function scoutAttendance(db,user,url) {
+  const roomId=required(url.searchParams.get('room_id'),'ห้องเรียน',80),date=dateOnly(url.searchParams.get('date'));
+  const room=await scoutRoom(db,user,roomId),sessionId=roomId+'@'+date;
+  const session=await db.prepare('SELECT id,term,created_at FROM scout_sessions WHERE id=?').bind(sessionId).first();
+  const rows=await db.prepare(`SELECT s.id,s.student_no,s.roll_no,s.prefix,s.first_name,s.last_name,s.version AS student_version,
+    a.status,COALESCE(a.version,0) AS attendance_version,a.marked_at,u.display_name AS marked_by
+      FROM students s LEFT JOIN scout_attendance a ON a.session_id=? AND a.student_id=s.id
+      LEFT JOIN users u ON u.id=a.marked_by WHERE s.room_id=? AND s.status='active'
+      AND NOT EXISTS(SELECT 1 FROM student_archives ar WHERE ar.student_id=s.id)
+      ORDER BY CASE WHEN s.roll_no IS NULL THEN 1 ELSE 0 END,s.roll_no,s.student_no`).bind(sessionId,roomId).all();
+  const counts={มา:0,สาย:0,ลา:0,ขาด:0,ยังไม่ระบุ:0};
+  for(const x of rows.results)counts[x.status||'ยังไม่ระบุ']++;
+  return {room,date,term:session?.term||null,session_created_at:session?.created_at||null,counts,items:rows.results};
+}
+async function scoutDates(db,user,url) {
+  const roomId=required(url.searchParams.get('room_id'),'ห้องเรียน',80);
+  await scoutRoom(db,user,roomId);
+  const dates=await db.prepare(`SELECT cs.activity_date AS date,cs.term,COUNT(a.student_id) AS marked
+    FROM scout_sessions cs LEFT JOIN scout_attendance a ON a.session_id=cs.id AND a.status IS NOT NULL
+    WHERE cs.room_id=? GROUP BY cs.id ORDER BY cs.activity_date DESC LIMIT 100`).bind(roomId).all();
+  return {items:dates.results};
+}
+async function scoutMark(db,user,request) {
+  const p=await body(request),roomId=required(p.room_id,'ห้องเรียน',80),date=dateOnly(p.date);
+  const room=await scoutRoom(db,user,roomId),term=Number(p.term);
+  if(![1,2].includes(term))throw error('กรุณาเลือกภาคเรียน 1 หรือ 2');
+  const studentId=required(p.student_id,'นักเรียน',80);
+  const status=p.status===null||p.status===''?null:cleanString(p.status,12);
+  if(status!==null&&!['มา','สาย','ลา','ขาด'].includes(status))throw error('สถานะเช็กชื่อไม่ถูกต้อง');
+  const v=Number(p.version);
+  if(!Number.isInteger(v)||v<0)throw error('เวอร์ชันเช็กชื่อไม่ถูกต้อง');
+  const sessionId=roomId+'@'+date,now=sqlNow();
+  const current=await db.prepare('SELECT status,version FROM scout_attendance WHERE session_id=? AND student_id=?').bind(sessionId,studentId).first();
+  if((current?.version||0)!==v)throw error('ครูอีกคนแก้ไขสถานะแล้ว กรุณาโหลดข้อมูลใหม่',409,'STALE');
+  const statements=[
+    db.prepare(`INSERT OR IGNORE INTO scout_sessions(id,room_id,activity_date,term,created_by,created_at) VALUES(?,?,?,?,?,?)`)
+      .bind(sessionId,roomId,date,term,user.id,now),
+    checkGuard(db,`EXISTS(SELECT 1 FROM students s JOIN rooms r ON r.id=s.room_id WHERE s.id=? AND s.room_id=? AND r.year=?
+      AND s.status='active' AND NOT EXISTS(SELECT 1 FROM student_archives a WHERE a.student_id=s.id))`,[studentId,roomId,room.year]),
+    checkGuard(db,`EXISTS(SELECT 1 FROM scout_sessions WHERE id=? AND term=?)`,[sessionId,term]),
+    checkGuard(db,`COALESCE((SELECT version FROM scout_attendance WHERE session_id=? AND student_id=?),0)=?`,[sessionId,studentId,v]),
+  ];
+  if(!isAdmin(user))statements.push(checkGuard(db,`EXISTS(SELECT 1 FROM teacher_rooms tr JOIN users u ON u.id=tr.user_id
+    WHERE tr.room_id=? AND tr.user_id=? AND u.active=1)`,[roomId,user.id]));
+  statements.push(db.prepare(`INSERT INTO scout_attendance(session_id,student_id,status,version,marked_by,marked_at)
+    VALUES(?,?,?,1,?,?) ON CONFLICT(session_id,student_id) DO UPDATE SET
+    status=excluded.status,version=scout_attendance.version+1,marked_by=excluded.marked_by,marked_at=excluded.marked_at`)
+    .bind(sessionId,studentId,status,user.id,now));
+  statements.push(db.prepare('INSERT INTO audit_log(actor_id,action,entity_type,entity_id,details,at) VALUES(?,?,?,?,?,?)')
+    .bind(user.id,'scout_attendance_mark','scout_attendance',sessionId+':'+studentId,
+      JSON.stringify({room_id:roomId,date,term,student_id:studentId,old_status:current?.status||null,status}),now));
+  statements.push(db.prepare('DELETE FROM excel_import_guard'));
+  try{await db.batch(statements);}catch(e){
+    if(/CHECK constraint failed/i.test(String(e)))throw error('ข้อมูลหรือสิทธิ์เปลี่ยนไปแล้ว กรุณาโหลดเช็กชื่อใหม่',409,'STALE');
+    throw e;
+  }
+  return {ok:true,version:v+1,status,marked_at:now};
+}
+
+// v1.9 central calendar and activity books. All derived results are read-only;
+// automatic holiday attendance is derived, not a fabricated teacher mark.
+const bookKinds=['club','community','scout'];
+const autoKinds=['holiday','exam','closed'];
+function schoolPeriod(p){const year=Number(p.year),term=Number(p.term);if(!Number.isInteger(year)||year<2500||year>2700||![1,2].includes(term))throw error('ปีการศึกษาหรือภาคเรียนไม่ถูกต้อง');return {year,term};}
+const bangkokToday=()=>new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+function validateWeeks(input){
+ if(!Array.isArray(input)||input.length!==20)throw error('ต้องกำหนด 20 สัปดาห์');
+ const result=input.map((w,i)=>{if(!w||!['regular',...autoKinds].includes(w.type))throw error('ประเภทสัปดาห์ไม่ถูกต้อง');return {week:i+1,date:dateOnly(w.date),type:w.type,note:cleanString(w.note,120)};});
+ for(let i=1;i<20;i++)if(result[i].date<=result[i-1].date)throw error('วันที่ต้องเรียงจากน้อยไปมาก และไม่ซ้ำ');
+ return result;
+}
+async function calendarGet(db,year,term){const row=await db.prepare('SELECT weeks,version FROM school_calendar WHERE year=? AND term=?').bind(year,term).first();return {year,term,weeks:row?JSON.parse(row.weeks):[],version:row?.version||0};}
+async function calendarSave(db,user,request){access(user,'admin','super_admin');const p=await body(request),{year,term}=schoolPeriod(p),weeks=validateWeeks(p.weeks),v=Number(p.version);if(!Number.isInteger(v)||v<0)throw error('เวอร์ชันไม่ถูกต้อง');
+ const other=await calendarGet(db,year,term===1?2:1);if(other.weeks.some(w=>weeks.some(n=>n.date===w.date)))throw error('วันกิจกรรมซ้ำกับอีกภาคเรียน');
+ const now=sqlNow();const statements=[checkGuard(db,'COALESCE((SELECT version FROM school_calendar WHERE year=? AND term=?),0)=?',[year,term,v]),checkGuard(db,'COALESCE((SELECT version FROM school_calendar WHERE year=? AND term=?),0)=?',[year,term===1?2:1,other.version]),db.prepare(`INSERT INTO school_calendar(year,term,weeks,version,updated_by,updated_at) VALUES(?,?,?,1,?,?) ON CONFLICT(year,term) DO UPDATE SET weeks=excluded.weeks,version=school_calendar.version+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`).bind(year,term,JSON.stringify(weeks),user.id,now),db.prepare('INSERT INTO audit_log(actor_id,action,entity_type,entity_id,details,at) VALUES(?,?,?,?,?,?)').bind(user.id,'calendar_save','school_calendar',year+':'+term,JSON.stringify({weeks}),now),db.prepare('DELETE FROM excel_import_guard')];
+ try{await db.batch(statements);}catch(e){if(/CHECK constraint failed/i.test(String(e)))throw error('ปฏิทินถูกแก้ไขแล้ว กรุณาโหลดใหม่',409,'STALE');throw e;}return {ok:true,version:v+1};}
+async function bookTarget(db,user,kind,id){if(!bookKinds.includes(kind))throw error('ประเภทกิจกรรมไม่ถูกต้อง');return kind==='club'?activityTarget(db,user,'club',id):kind==='scout'?scoutRoom(db,user,id):communityRoom(db,user,id);}
+function bookDetails(p){const d=p.details||{};return {activity:cleanString(d.activity,90),advisor1:cleanString(d.advisor1,80),advisor2:cleanString(d.advisor2,80),place:cleanString(d.place,90),objectives:cleanString(d.objectives,300),grouping:['grade','cohort'].includes(d.grouping)?d.grouping:'all',cohortLabels:Array.from({length:6},(_,i)=>cleanString(d.cohortLabels?.[i],30)),schedule:Array.from({length:20},(_,i)=>({task:cleanString(d.schedule?.[i]?.task,180),note:cleanString(d.schedule?.[i]?.note,100)})),photoDate:cleanString(d.photoDate,35),photoActivity:cleanString(d.photoActivity,90),photoDetails:cleanString(d.photoDetails,240)};}
+async function bookSave(db,user,request){const p=await body(request),kind=required(p.kind,'กิจกรรม',20),id=required(p.id,'กลุ่ม',80),{year,term}=schoolPeriod(p);const target=await bookTarget(db,user,kind,id);if(target.year!==year)throw error('ปีไม่ตรงกับกิจกรรม');const v=Number(p.version);if(!Number.isInteger(v)||v<0)throw error('เวอร์ชันไม่ถูกต้อง');const details=bookDetails(p),now=sqlNow(),stmts=[checkGuard(db,'COALESCE((SELECT version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?),0)=?',[kind,id,year,term,v])];
+ if(!isAdmin(user))stmts.push(checkGuard(db,kind==='club'?'EXISTS(SELECT 1 FROM teacher_clubs x JOIN users u ON u.id=x.user_id WHERE x.user_id=? AND x.club_id=? AND u.active=1)':'EXISTS(SELECT 1 FROM teacher_rooms x JOIN users u ON u.id=x.user_id WHERE x.user_id=? AND x.room_id=? AND u.active=1)',[user.id,id]));
+ stmts.push(db.prepare(`INSERT INTO activity_books(kind,target_id,year,term,details,version,updated_by,updated_at) VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(kind,target_id,year,term) DO UPDATE SET details=excluded.details,version=activity_books.version+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`).bind(kind,id,year,term,JSON.stringify(details),user.id,now),db.prepare('INSERT INTO audit_log(actor_id,action,entity_type,entity_id,details,at) VALUES(?,?,?,?,?,?)').bind(user.id,'activity_book_save','activity_books',kind+':'+id+':'+term,JSON.stringify({year,term}),now),db.prepare('DELETE FROM excel_import_guard'));
+ try{await db.batch(stmts);}catch(e){if(/CHECK constraint failed/i.test(String(e)))throw error('ข้อมูลหรือสิทธิ์เปลี่ยน กรุณาโหลดใหม่',409,'STALE');throw e;}return {ok:true,version:v+1};}
+// Pure computation shared by reports and overview: no final failure on incomplete data.
+export function assessWeeks(weeks,marks,today){let attended=0,recorded=0;const statuses=weeks.map(w=>{if(w.date>today)return null;const raw=marks.get(w.date);const status=autoKinds.includes(w.type)?'มา':raw?.size===1?[...raw][0]:null;if(status){recorded++;if(status==='มา'||status==='สาย')attended++;}return status;});return {attended,recorded,statuses,result:weeks.length===20&&recorded===20?(attended>=16?'ผ':'มผ'):'รอประเมิน'};}
+async function assessmentData(db,user,kind,year,term,id=null){if(!bookKinds.includes(kind))throw error('ประเภทกิจกรรมไม่ถูกต้อง');if(id){const t=await bookTarget(db,user,kind,id);if(t.year!==year)throw error('ปีไม่ตรงกับกิจกรรม');}else access(user,'admin','super_admin');
+ const cal=await calendarGet(db,year,term),where=`r.year=? AND s.status='active' AND NOT EXISTS(SELECT 1 FROM student_archives a WHERE a.student_id=s.id) ${kind==='scout'?'AND r.grade BETWEEN 1 AND 3':''} ${id?(kind==='club'?'AND s.club_id=?':'AND s.room_id=?'):''}`,args=id?[year,id]:[year];
+ const roster=(await db.prepare(`SELECT s.id,s.student_no,s.roll_no,s.prefix,s.first_name,s.last_name,s.room_id,s.club_id,r.grade,r.room_no FROM students s JOIN rooms r ON r.id=s.room_id WHERE ${where} ORDER BY r.grade,r.room_no,CASE WHEN s.roll_no IS NULL THEN 1 ELSE 0 END,s.roll_no,s.student_no`).bind(...args).all()).results;
+ const tab=kind==='club'?'activity':kind==='scout'?'scout':'community';
+ const marks=(await db.prepare(`SELECT a.student_id,x.activity_date AS date,a.status FROM ${tab}_attendance a JOIN ${tab}_sessions x ON x.id=a.session_id JOIN students s ON s.id=a.student_id JOIN rooms r ON r.id=s.room_id ${kind==='club'?'JOIN clubs c ON c.id=x.target_id AND c.year=r.year':'JOIN rooms oldroom ON oldroom.id=x.room_id AND oldroom.year=r.year'} WHERE x.term=? AND a.status IS NOT NULL ${kind==='club'?"AND x.kind='club'":''} AND ${where}`).bind(term,...args).all()).results;
+ const byStudent=new Map();for(const m of marks){if(!byStudent.has(m.student_id))byStudent.set(m.student_id,new Map());const days=byStudent.get(m.student_id);if(!days.has(m.date))days.set(m.date,new Set());days.get(m.date).add(m.status);}
+ const today=bangkokToday(),students=roster.map(s=>({...s,...assessWeeks(cal.weeks,byStudent.get(s.id)||new Map(),today)}));
+ // Unassigned club students must never pass on holiday credits alone.
+ if(kind==='club')for(const s of students)if(!s.club_id)s.result='รอประเมิน';
+ return {calendar:cal,students};}
+async function bookGet(db,user,url){const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),id=required(url.searchParams.get('id'),'กลุ่ม',80),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams)),target=await bookTarget(db,user,kind,id);const report=await assessmentData(db,user,kind,year,term,id);const row=await db.prepare('SELECT details,version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?').bind(kind,id,year,term).first();return {...report,kind,id,year,term,label:kind==='club'?target.name:`ม.${target.grade}/${target.room_no}`,version:row?.version||0,details:bookDetails({details:row?JSON.parse(row.details):{}})};}
+async function assessmentOverview(db,user,url){access(user,'admin','super_admin');const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams));const data=await assessmentData(db,user,kind,year,term);const rooms=(await db.prepare(`SELECT id,grade,room_no FROM rooms WHERE year=? ${kind==='scout'?'AND grade BETWEEN 1 AND 3':''} ORDER BY grade,room_no`).bind(year).all()).results;return {configured:data.calendar.weeks.length===20,items:rooms.map(r=>{const a=data.students.filter(s=>s.room_id===r.id);return {...r,total:a.length,passed:a.filter(s=>s.result==='ผ').length,failed:a.filter(s=>s.result==='มผ').length,pending:a.filter(s=>s.result==='รอประเมิน').length};})};}
 export async function onRequest({request,env}) {
   const url=new URL(request.url), route=url.pathname.replace(/^\/api\/?/,'').replace(/\/+$/,'');
   try {
@@ -1104,11 +1209,19 @@ export async function onRequest({request,env}) {
       if(origin && origin!==url.origin) throw error('Cross-site request blocked',403,'ORIGIN');
       if(request.headers.get('sec-fetch-site')==='cross-site') throw error('Cross-site request blocked',403,'ORIGIN');
     }
-    if(route==='status') { requireMethod(request.method,'GET'); const first=await db.prepare('SELECT 1 AS ok FROM users LIMIT 1').first(); return json({ready:true,setup_required:!first,version:'1.8.2'}); }
+    if(route==='status') { requireMethod(request.method,'GET'); const first=await db.prepare('SELECT 1 AS ok FROM users LIMIT 1').first(); return json({ready:true,setup_required:!first,version:'1.9.0'}); }
     if(route==='setup') {requireMethod(request.method,'POST');return await setup(db,request,env);}
     if(route==='auth/login') {requireMethod(request.method,'POST');return await login(db,request);}
     if(route==='auth/logout') {requireMethod(request.method,'POST');const token=cookieToken(request);if(token)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha256(token)).run();return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
     const user=await who(db,request);if(!user) throw error('กรุณาเข้าสู่ระบบ',401,'UNAUTHORIZED');
+    if(route==='calendar'&&request.method==='GET'){const {year,term}=schoolPeriod(Object.fromEntries(url.searchParams));return json(await calendarGet(db,year,term));}
+    if(route==='calendar'&&request.method==='POST')return json(await calendarSave(db,user,request));
+    if(route==='books'&&request.method==='GET')return json(await bookGet(db,user,url));
+    if(route==='books'&&request.method==='POST')return json(await bookSave(db,user,request));
+    if(route==='assessment/overview'){requireMethod(request.method,'GET');return json(await assessmentOverview(db,user,url));}
+    if(route==='scout/attendance'){requireMethod(request.method,'GET');return json(await scoutAttendance(db,user,url));}
+    if(route==='scout/dates'){requireMethod(request.method,'GET');return json(await scoutDates(db,user,url));}
+    if(route==='scout/mark'){requireMethod(request.method,'POST');return json(await scoutMark(db,user,request));}
     if(route==='auth/me') {requireMethod(request.method,'GET');return json({user});}
     if(route==='auth/change-password') {
       requireMethod(request.method,'POST'); const p=await body(request);

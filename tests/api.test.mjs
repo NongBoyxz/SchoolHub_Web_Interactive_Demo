@@ -12,6 +12,7 @@ sqlite.exec(readFileSync(new URL('../migrations/0005_club_import_community_atten
 sqlite.exec(readFileSync(new URL('../migrations/0006_purged_accounts.sql',import.meta.url),'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0007_student_roll_numbers.sql',import.meta.url),'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0008_classroom_club_attendance.sql',import.meta.url),'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0009_activity_books.sql',import.meta.url),'utf8'));
 const db={
  prepare(sql){let stmt=sqlite.prepare(sql), args=[];
    const wrap={bind(...v){args=v;return wrap;},first(){return stmt.get(...args)??null;},all(){return {results:stmt.all(...args)};},run(){return {meta:{changes:stmt.run(...args).changes}};}};
@@ -638,11 +639,35 @@ test('v1.8.1 classroom attendance form data includes room marks and enforces tea
 
 test('v1.8.1 navigation has a single community check-in entry, consistent status buttons, no demo link',()=>{
  const source=readFileSync(new URL('../public/app/app.js',import.meta.url),'utf8');
- assert.ok(source.includes("{label:'🤝 บำเพ็ญประโยชน์',keys:['photo-community']}"));
- assert.ok(source.includes("keys:['attendance-room','attendance-club','community-attendance']"));
+ assert.ok(source.includes("{label:'🤝 บำเพ็ญประโยชน์',keys:bookKeys('community')}"));
+ assert.ok(source.includes("keys:['attendance-room','attendance-club','community-attendance','attendance-scout']"));
  assert.ok(source.includes('function attendancePills(person)'));
  assert.ok(source.includes('function showUnifiedAttendance(kind)'));
  assert.ok(source.includes('⬇ ดาวน์โหลดใบเช็กชื่อ (.xlsx)'));
  assert.ok(source.includes('club-active-toggle'));
  assert.ok(!source.includes('เว็บจำลองเดิม'));
+});
+
+test('v1.9 calendar validates 20 ordered weeks, admin only; scout marks and books stay separate',async()=>{
+ const weeks=Array.from({length:20},(_,i)=>({date:new Date(Date.UTC(2026,4,21+i*7)).toISOString().slice(0,10),type:i===19?'closed':i===18?'exam':i===10?'holiday':'regular',note:''}));
+ let r=await call('calendar','POST',{year:2569,term:1,version:0,weeks:weeks.slice(0,19)},session);assert.equal(r.status,400);
+ r=await call('calendar','POST',{year:2569,term:1,version:0,weeks},session);assert.equal(r.status,200,JSON.stringify(r.data));
+ r=await call('calendar','POST',{year:2569,term:1,version:0,weeks},session);assert.equal(r.status,409);
+ r=await call('calendar?year=2569&term=1','GET',null,session);assert.equal(r.data.weeks.length,20);
+ const report=await call('books?kind=scout&id=2569-1-1&year=2569&term=1','GET',null,session);assert.equal(report.status,200,JSON.stringify(report.data));assert.ok(report.data.students.length);
+ const st=report.data.students[0];
+ r=await call('scout/mark','POST',{room_id:'2569-1-1',date:weeks[0].date,term:1,student_id:st.id,status:'มา',version:0},session);assert.equal(r.status,200,JSON.stringify(r.data));
+ r=await call('scout/attendance?room_id=2569-1-1&date='+weeks[0].date,'GET',null,session);assert.equal(r.data.items.find(x=>x.id===st.id).status,'มา');
+ r=await call('scout/attendance?room_id=2569-4-1&date='+weeks[0].date,'GET',null,session);assert.equal(r.status,403);
+ r=await call('books','POST',{kind:'scout',id:'2569-1-1',year:2569,term:1,version:0,details:{objectives:'ผลการเรียนรู้ทดสอบ',grouping:'grade',schedule:[{task:'กิจกรรม'}]}},session);assert.equal(r.status,200,JSON.stringify(r.data));
+ r=await call('books?kind=scout&id=2569-1-1&year=2569&term=1','GET',null,session);assert.equal(r.data.details.objectives,'ผลการเรียนรู้ทดสอบ');assert.equal(r.data.details.schedule[0].task,'กิจกรรม');
+ r=await call('assessment/overview?kind=scout&year=2569&term=1','GET',null,session);assert.equal(r.status,200);assert.ok(r.data.items.every(x=>x.grade<=3&&x.total===x.passed+x.failed+x.pending));
+ // Re-login teacher assigned earlier; scope tests do not depend on stale sessions.
+ const t0=await call('users','POST',{username:'teacher19',display_name:'ครูทดสอบ v1.9',role:'teacher',password:'teacher-pass-2026'},session);assert.equal(t0.status,201);const assign=await call('assignments','POST',{user_id:t0.data.id,room_ids:['2569-1-1'],club_ids:[]},session);assert.equal(assign.status,200);const t=await call('auth/login','POST',{username:'teacher19',password:'teacher-pass-2026'});assert.equal(t.status,200);const c=t.cookie.split(';')[0];assert.equal((await call('calendar','POST',{year:2569,term:1,version:1,weeks},c)).status,403);assert.equal((await call('assessment/overview?kind=scout&year=2569&term=1','GET',null,c)).status,403);assert.equal((await call('books?kind=scout&id=2569-2-1&year=2569&term=1','GET',null,c)).status,403);assert.equal((await call('books?kind=scout&id=2569-1-1&year=2569&term=1','GET',null,c)).status,200);
+});
+
+test('v1.9 assessment policy: 16/20, holidays override raw marks, missing and future stay pending',async()=>{
+ const {assessWeeks}=await import('../functions/api/[[path]].js');const weeks=Array.from({length:20},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i*7)).toISOString().slice(0,10),type:i===19?'exam':i===18?'closed':i===17?'holiday':'regular'}));
+ const marks=new Map(weeks.map((w,i)=>[w.date,new Set([i<13?'มา':'ขาด'])]));
+ assert.equal(assessWeeks(weeks,marks,'2027-01-01').attended,16);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'ผ');marks.set(weeks[0].date,new Set(['ลา']));assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'มผ');marks.delete(weeks[1].date);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'รอประเมิน');assert.equal(assessWeeks(weeks,marks,'2026-02-01').result,'รอประเมิน');
 });

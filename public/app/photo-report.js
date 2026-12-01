@@ -1,9 +1,9 @@
 // SchoolHub v1.8: photographs stay on the device. Generate one activity-specific DOCX per download.
-import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.8.2';
+import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.0';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const FRAME_W = 1200, FRAME_H = 900, MAX_SIZE = 10*1024*1024;
-const TEMPLATE = {club:'/templates/SchoolHub_Photo_Club_Template.docx',community:'/templates/SchoolHub_Photo_Community_Template.docx'};
-const label = {club:'ชุมนุม',community:'บำเพ็ญประโยชน์'};
+const TEMPLATE = {club:'/templates/SchoolHub_Photo_Club_Template.docx',community:'/templates/SchoolHub_Photo_Community_Template.docx',scout:'/templates/SchoolHub_Photo_Community_Template.docx'};
+const label = {club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const html = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function safe(s,max=240){return String(s??'').trim().slice(0,max);}
 function xml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
@@ -23,7 +23,7 @@ export async function createPhotoDocx({kind,imageBlob,activity,date,place,detail
  for(const entry of entries){
   if(entry.name==='word/media/image1.jpg'){imageFound=true;out.push({...entry,method:0,packed:photo,plainSize:photo.length,crc:crc32(photo)});continue;}
   if(entry.name==='word/document.xml'){
-   documentFound=true;let source=dec.decode(await uncompressed(entry));
+   documentFound=true;let source=dec.decode(await uncompressed(entry));if(kind==='scout')source=source.replaceAll('บำเพ็ญประโยชน์','ลูกเสือ');
    for(const [key,value] of Object.entries(values)){
      const tag='{{'+key+'}}';if(!source.includes(tag))throw Error('แบบฟอร์มขาดช่องข้อมูล '+key);
      // Existing placeholders are a single w:t node; preserve that run's formatting.

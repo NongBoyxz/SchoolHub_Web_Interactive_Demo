@@ -79,3 +79,6 @@ The bundled blank original is `public/templates/SchoolHub_Attendance_2_69_Origin
 No migration is necessary from v1.5.0; **never rerun the earlier real-data reset importer**. Verify the existing `DB` binding and Back up D1 before deploying. Copy the `update/` directory into the existing Git checkout, run `npm run check && npm test`, then push the testing branch.
 
 See `INSTALL_TH_v1.6.md` for a full Ubuntu walkthrough and checks.
+
+## v1.9.0 — Activity books (staging)
+Central 20-week calendar, assessment summaries, scout room attendance, cover and schedule metadata, original-template book ZIP, one-to-four image collage. See `INSTALL_TH_v1.9.md` before deployment. PDF conversion is local via `scripts/export-book-pdf.py` (LibreOffice + pypdf); scout templates are adaptations pending school approval. Apply additive migration 0009 before deploy.
