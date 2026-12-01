@@ -1,6 +1,6 @@
-// SchoolHub: local, image-based PDF. No external service, dependency, or font asset.
-import {assessmentGroups} from './assessment-policy.js?v=1.9.4';
-import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.4';
+// SchoolHub v1.9.5: local, image-based PDF. No external service, dependency, or font asset.
+import {assessmentGroups} from './assessment-policy.js?v=1.9.5';
+import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.5';
 const A4=[595.28,841.89],LAND=[841.89,595.28],SCALE=3;
 const FONT='"TH Sarabun New", "Sarabun", "Noto Sans Thai", "Noto Sans Thai Looped", "Tahoma", sans-serif';
 const enc=new TextEncoder(),labels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
@@ -19,31 +19,113 @@ function fitMulti(c,value,x,y,width,height,size=12){let lines=wrap(c,value,width
 function makePage(size=A4){const canvas=document.createElement('canvas');canvas.width=Math.round(size[0]*SCALE);canvas.height=Math.round(size[1]*SCALE);const c=canvas.getContext('2d',{alpha:false});c.scale(canvas.width/size[0],canvas.height/size[1]);c.fillStyle='#fff';c.fillRect(0,0,...size);return {canvas,c,size};}
 function jpeg(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้า PDF ไม่สำเร็จ')),'image/jpeg',.95));}
 async function appendPage(pages,p){const bytes=new Uint8Array(await (await jpeg(p.canvas)).arrayBuffer());pages.push({bytes,width:p.canvas.width,height:p.canvas.height,size:p.size});p.canvas.width=p.canvas.height=1;}
-async function loadLogo(kind){const response=await fetch(`/templates/SchoolHub_Cover_${kind==='club'?'club':'community'}.docx`);if(!response.ok)throw Error('ไม่พบต้นฉบับหน้าปก');const entries=getEntries(new Uint8Array(await response.arrayBuffer()));const logo=entries.find(x=>x.name==='word/media/image1.png');if(!logo)throw Error('ไม่พบตราโรงเรียนในแม่แบบหน้าปก');return createImageBitmap(new Blob([await uncompressed(logo)],{type:'image/png'}));}
+async function loadLogos(kind){
+ const response=await fetch(`/templates/SchoolHub_Cover_${kind==='club'?'club':'community'}.docx`);
+ if(!response.ok)throw Error('ไม่พบต้นฉบับหน้าปก');
+ const entries=getEntries(new Uint8Array(await response.arrayBuffer()));
+ const media=name=>entries.find(x=>x.name===`word/media/${name}`);
+ const crest=media('image1.png'),world=media('image2.png');
+ if(!crest||!world)throw Error('ไม่พบโลโก้ครบในแม่แบบหน้าปก');
+ const [crestImage,worldImage]=await Promise.all([
+  createImageBitmap(new Blob([await uncompressed(crest)],{type:'image/png'})),
+  createImageBitmap(new Blob([await uncompressed(world)],{type:'image/png'}))
+ ]);
+ return {crest:crestImage,world:worldImage};
+}
 function heading(c,title,d,width=A4[0]){txt(c,title,width/2,35,{size:17,bold:true,align:'center',max:width-60});txt(c,period(d),width/2,58,{size:13,align:'center'});}
 function footer(c,label,size=A4){txt(c,label,size[0]/2,size[1]-22,{size:9,align:'center',max:size[0]-60});}
 function cell(c,t,x,y,w,h,{size=10,align='center',fill}={}){box(c,x,y,w,h,fill);txt(c,t,align==='left'?x+3:x+w/2,y+h/2,{size,align,max:w-5});}
-async function cover(pages,d,details){const p=makePage(),c=p.c,W=p.size[0],m=44,ww=W-2*m;const logo=await loadLogo(d.kind);try{const h=79,w=h*logo.width/logo.height;c.drawImage(logo,(W-w)/2,26,w,h);}finally{logo.close?.();}
- txt(c,'แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',W/2,124,{size:20,bold:true,align:'center'});txt(c,`(${labels[d.kind]})`,W/2,149,{size:17,bold:true,align:'center'});txt(c,period(d),W/2,172,{size:15,align:'center'});txt(c,school,W/2,195,{size:15,align:'center'});
- txt(c,`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,W/2,227,{size:16,bold:true,align:'center',max:ww});
- txt(c,'ครูที่ปรึกษากิจกรรม',m,260,{size:14,bold:true});txt(c,details.advisor1||'................................................................',m+15,283,{size:13,max:ww-15});txt(c,details.advisor2||'................................................................',m+15,303,{size:13,max:ww-15});
- txt(c,'ผลการเรียนรู้ของกิจกรรม',m,335,{size:14,bold:true});fitMulti(c,details.objectives||'................................................................................................',m+8,359,ww-16,79);
+async function cover(pages,d,details){
+ const p=makePage(),c=p.c,W=p.size[0],H=p.size[1],m=42,ww=W-2*m;
+ const {crest,world}=await loadLogos(d.kind);
+ try{
+  const crestH=78,crestW=crestH*crest.width/crest.height;
+  const worldW=242,worldH=worldW*world.height/world.width;
+  c.drawImage(crest,m+12,28,crestW,crestH);
+  c.drawImage(world,W-m-worldW+8,22,worldW,worldH);
+ }finally{crest.close?.();world.close?.();}
+ txt(c,'แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',W/2,127,{size:19,bold:true,align:'center'});
+ txt(c,`(${labels[d.kind]})`,W/2,154,{size:17,bold:true,align:'center'});
+ txt(c,`ภาคเรียนที่ ${d.term} ปีการศึกษา ${d.year}    ${school}`,W/2,180,{size:15,align:'center',max:ww});
+ txt(c,`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,W/2,219,{size:17,bold:true,align:'center',max:ww});
+ txt(c,'ครูที่ปรึกษากิจกรรม',m+10,270,{size:15,bold:true});
+ txt(c,details.advisor1||'........................................................',m+28,295,{size:14,max:ww-50});
+ if(details.advisor2)txt(c,details.advisor2,m+28,317,{size:14,max:ww-50});
+ txt(c,'ผลการเรียนรู้ของกิจกรรม',m+10,360,{size:15,bold:true});
+ fitMulti(c,details.objectives||'................................................................................................',m+22,385,ww-44,118,13);
+ txt(c,'สรุปผลการเรียน',W/2,535,{size:15,bold:true,align:'center'});
+ const widths=[118,123,123,ww-364],heads=['จำนวนนักเรียน','ผ่าน','ไม่ผ่าน','หมายเหตุ'];
  const pass=d.students.filter(s=>s.result==='ผ').length,fail=d.students.filter(s=>s.result==='มผ').length,pending=d.students.length-pass-fail;
- txt(c,'สรุปผลการเรียน',W/2,450,{size:15,bold:true,align:'center'});const widths=[115,95,95,ww-305],heads=['จำนวนนักเรียน','ผ่าน','ไม่ผ่าน','หมายเหตุ'],vals=[d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''];let x=m;for(let i=0;i<4;i++){cell(c,heads[i],x,465,widths[i],27,{size:12,fill:'#f2f2f2'});cell(c,vals[i],x,492,widths[i],30,{size:13});x+=widths[i];}
- txt(c,'อนุมัติผลการเรียน',m,549,{size:14,bold:true});for(const [i,role] of ['ครูที่ปรึกษากิจกรรม','หัวหน้ากิจกรรมพัฒนาผู้เรียน','หัวหน้างานวัดผล','รองผู้อำนวยการโรงเรียน'].entries())txt(c,`ลงชื่อ ........................................................ ${role}`,m,576+i*32,{size:12,max:ww});
- txt(c,'(  ) อนุมัติ           (  ) ไม่อนุมัติ',W/2,715,{size:13,align:'center'});txt(c,'ลงชื่อ ........................................................',W/2,745,{size:13,align:'center'});txt(c,'ผู้อำนวยการโรงเรียนเทพศาลาประชาสรรค์',W/2,768,{size:13,align:'center'});await appendPage(pages,p);}
-async function schedule(pages,d,details){let p,c,y;const m=32,W=A4[0],widths=[42,77,205,103,W-64-427],headers=['สัปดาห์ที่','วัน/เดือน/ปี','รายการปฏิบัติ','ลงชื่อครูที่ปรึกษา','หมายเหตุ'];
- function start(){p=makePage();c=p.c;heading(c,`ตารางการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label}`,d);txt(c,`สถานที่การจัดกิจกรรม ${details.place||school}`,m,80,{size:12,max:W-2*m});let x=m;for(let i=0;i<5;i++){cell(c,headers[i],x,98,widths[i],27,{size:10.5,fill:'#f2f2f2'});x+=widths[i];}y=125;}
- start();for(let i=0;i<20;i++){const w=d.calendar?.weeks?.[i],s=details.schedule?.[i]||{},values=[i+1,date(w?.date),s.task||'','',s.note||w?.note||''];const lines=values.map((v,j)=>wrap(c,v,widths[j]-9,11));const h=Math.max(30,Math.max(...lines.map(a=>a.length))*15+10);if(y+h>800){await appendPage(pages,p);start();}let x=m;for(let j=0;j<5;j++){box(c,x,y,widths[j],h);lines[j].forEach((v,k)=>txt(c,v,j===2||j===4?x+4:x+widths[j]/2,y+12+k*15,{size:11,align:j===2||j===4?'left':'center',max:widths[j]-8}));x+=widths[j];}y+=h;}
- await appendPage(pages,p);}
+ const vals=[d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''];
+ let x=m,y=553;for(let i=0;i<heads.length;i++){cell(c,heads[i],x,y,widths[i],26,{size:12,fill:'#f5f5f5'});cell(c,vals[i],x,y+26,widths[i],42,{size:13});x+=widths[i];}
+ txt(c,'อนุมัติผลการเรียน',m+8,651,{size:14,bold:true});
+ const roles=['ครูที่ปรึกษากิจกรรม','หัวหน้ากิจกรรมพัฒนาผู้เรียน','หัวหน้างานวัดผล'];
+ roles.forEach((role,i)=>{const yy=680+i*34;txt(c,'ลงชื่อ.................................................',m+22,yy,{size:12,max:250});txt(c,role,m+320,yy,{size:12,max:ww-320});});
+ txt(c,'เรียนเสนอโปรดพิจารณา',m+8,791,{size:13,bold:true});
+ txt(c,'ลงชื่อ.................................................',m+22,817,{size:12,max:250});
+ txt(c,'รองผู้อำนวยการโรงเรียน',m+320,817,{size:12,max:ww-320});
+ await appendPage(pages,p);
+}
+async function schedule(pages,d,details){
+ let p,c,y;const m=32,W=A4[0],widths=[42,82,215,96,W-64-435],headers=['สัปดาห์ที่','วัน/เดือน/ปี','รายการปฏิบัติ','ลงชื่อครูที่ปรึกษา','หมายเหตุ'];
+ function start(){
+  p=makePage();c=p.c;
+  txt(c,`ตารางการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label}`,W/2,38,{size:17,bold:true,align:'center',max:W-60});
+  txt(c,period(d),W/2,59,{size:14,align:'center'});
+  txt(c,`สถานที่การจัดกิจกรรม ${details.place||school}`,W/2,80,{size:14,align:'center',max:W-80});
+  let x=m;for(let i=0;i<5;i++){cell(c,headers[i],x,102,widths[i],27,{size:11,fill:'#f5f5f5'});x+=widths[i];}
+  y=129;
+ }
+ start();
+ for(let i=0;i<20;i++){
+  const w=d.calendar?.weeks?.[i],s=details.schedule?.[i]||{},values=[i+1,date(w?.date),s.task||'', '', s.note||w?.note||''];
+  const lines=values.map((v,j)=>wrap(c,v,widths[j]-8,11));
+  const h=Math.max(31,Math.max(...lines.map(a=>a.length))*14+10);
+  if(y+h>802){await appendPage(pages,p);start();}
+  let x=m;
+  for(let j=0;j<5;j++){
+   box(c,x,y,widths[j],h);
+   lines[j].forEach((v,k)=>txt(c,v,j===2||j===4?x+4:x+widths[j]/2,y+12+k*14,{size:11,align:j===2||j===4?'left':'center',max:widths[j]-8}));
+   x+=widths[j];
+  }
+  y+=h;
+ }
+ await appendPage(pages,p);
+}
 async function assessments(pages,d,details){const groups=assessmentGroups(d,details),widths=[23,45,108,95,29,...Array(20).fill(14),31,...Array(5).fill(12),31,48],W=LAND[0],m=(W-widths.reduce((a,b)=>a+b,0))/2,top=85,rowH=16,capacity=25;
  for(const group of groups){const count=Math.max(1,Math.ceil(group.students.length/capacity));for(let part=0;part<count;part++){const p=makePage(LAND),c=p.c;
  heading(c,`แบบประเมินการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label} ${group.label||''}`,d,W);txt(c,`${group.label||'รวมทุกระดับชั้น'}${count>1?` • หน้า ${part+1}/${count}`:''}`,W/2,76,{size:10,align:'center'});
  const headers=['ที่','เลขประจำตัว','คำนำหน้าและชื่อ','นามสกุล','ชั้น',...Array.from({length:20},(_,i)=>String(i+1)),'เวลาเรียน',...Array.from({length:5},(_,i)=>String(i+1)),'ผลประเมิน','หมายเหตุ'];let x=m;for(let j=0;j<widths.length;j++){const w=widths[j];if(j>=26&&j<=30){if(j===26)cell(c,'ผลการเรียนรู้',x,top,w*5,23,{size:8,fill:'#f5f5f5'});cell(c,headers[j],x,top+23,w,37,{size:9,fill:'#f5f5f5'});x+=w;continue;}box(c,x,top,w,60,'#f5f5f5');if(j>=5&&j<25){txt(c,headers[j],x+w/2,top+8,{size:8,align:'center'});line(c,x,top+16,x+w,top+16);const dt=date(d.calendar?.weeks?.[j-5]?.date);if(dt){c.save();c.translate(x+w/2,top+38);c.rotate(-Math.PI/2);txt(c,dt,0,0,{size:8,align:'center',max:40});c.restore();}}else{txt(c,headers[j],x+w/2,top+30,{size:9,align:'center',max:w-3});}x+=w;}
  const slice=group.students.slice(part*capacity,(part+1)*capacity),rows=Math.max(slice.length,Math.min(20,capacity));for(let i=0;i<rows;i++){const s=slice[i],values=s?[d.kind==='club'?part*capacity+i+1:s.roll_no??'',s.student_no,name(s),s.last_name,`ม.${s.grade}/${s.room_no}`,...Array.from({length:20},(_,j)=>{const st=s.statuses?.[j];return st==='มา'||st==='สาย'?'/':st==='ลา'||st==='ขาด'?'0':'';}),s.recorded>0?s.attended:'','','','','','',s.result==='รอประเมิน'?'':s.result,s.result==='รอประเมิน'?'รอประเมิน':'']:Array(widths.length).fill('');let x=m;for(let j=0;j<widths.length;j++){cell(c,values[j],x,top+60+i*rowH,widths[j],rowH,{size:9,align:j===2||j===3?'left':'center'});x+=widths[j];}}
  footer(c,'/ = มา/สาย • 0 = ลา/ขาด • ช่องว่าง = ยังไม่มีข้อมูล • ไม่สรุปผลจนบันทึกครบ 20 สัปดาห์',LAND);await appendPage(pages,p);}}}
-async function photos(pages,d,details,imageBlob){const p=makePage(),c=p.c,W=A4[0],m=45,ww=W-2*m;heading(c,`ภาพประกอบการจัดกิจกรรม${labels[d.kind]}`,d);txt(c,`กิจกรรม ${details.photoActivity||details.activity||d.label}`,W/2,89,{size:15,align:'center',max:ww});const y=116,h=ww*3/4;box(c,m,y,ww,h);if(imageBlob){const im=await createImageBitmap(imageBlob);try{const ratio=Math.min(ww/im.width,h/im.height);c.drawImage(im,m+(ww-im.width*ratio)/2,y+(h-im.height*ratio)/2,im.width*ratio,im.height*ratio);}finally{im.close?.();}}
- txt(c,`วันที่ทำกิจกรรม ${date(details.photoDate)||'........................................................'}`,m,529,{size:13,max:ww});txt(c,`สถานที่ ${details.place||'........................................................'}`,m,555,{size:13,max:ww});txt(c,'ลักษณะการทำกิจกรรมพอสังเขป',m,582,{size:13,bold:true});fitMulti(c,details.photoDetails||'................................................................................................',m,607,ww,105);txt(c,`ครูที่ปรึกษา ${details.advisor1||'........................................................'}`,m,731,{size:13,max:ww});txt(c,`ครูที่ปรึกษา ${details.advisor2||'........................................................'}`,m,756,{size:13,max:ww});await appendPage(pages,p);}
+async function photos(pages,d,details,imageBlob){
+ const p=makePage(),c=p.c,W=A4[0],m=44,ww=W-2*m;
+ txt(c,`ภาพประกอบการจัดกิจกรรม${labels[d.kind]}`,W/2,36,{size:18,bold:true,align:'center',max:ww});
+ const boxY=70,boxH=355;
+ box(c,m,boxY,ww,boxH);
+ if(imageBlob){
+  const im=await createImageBitmap(imageBlob);
+  try{
+   const ratio=Math.min((ww-16)/im.width,(boxH-16)/im.height);
+   const dw=im.width*ratio,dh=im.height*ratio;
+   c.drawImage(im,m+(ww-dw)/2,boxY+(boxH-dh)/2,dw,dh);
+  }finally{im.close?.();}
+ }
+ let y=462;
+ txt(c,`ชื่อกิจกรรม ${details.photoActivity||details.activity||d.label||'........................................................'}`,m,y,{size:15,max:ww});
+ y+=34;
+ txt(c,`วัน/เดือน/ปี ที่ทำกิจกรรม ${details.photoDate||'........................................................'}`,m,y,{size:14,max:ww});
+ y+=34;
+ txt(c,`สถานที่ทำกิจกรรม ${details.place||'........................................................'}`,m,y,{size:14,max:ww});
+ y+=38;
+ txt(c,'ลักษณะการทำกิจกรรมพอสังเขป',m,y,{size:14,bold:true});
+ y+=26;
+ fitMulti(c,details.photoDetails||'................................................................................................',m+18,y,ww-36,115,13);
+ txt(c,'ครูที่ปรึกษาชุมนุม',W-152,760,{size:14,align:'center'});
+ txt(c,details.advisor1||'................................',W-152,793,{size:14,align:'center',max:180});
+ if(details.advisor2)txt(c,details.advisor2,W-152,815,{size:12,align:'center',max:180});
+ await appendPage(pages,p);
+}
 // Build standard PDF 1.4 objects, JPEG XObjects, and byte-accurate xref table.
 export function encodeImagePdf(pages){if(!pages.length)throw Error('ไม่มีหน้าเอกสาร');const parts=[],offsets=[0];let length=0;function push(v){const b=typeof v==='string'?enc.encode(v):v;parts.push(b);length+=b.length;}function obj(id,body){offsets[id]=length;push(`${id} 0 obj\n`);for(const v of Array.isArray(body)?body:[body])push(v);push('\nendobj\n');}push('%PDF-1.4\n%SchoolHub\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] >>`);for(let i=0;i<pages.length;i++){const p=pages[i],id=3+i*3,[w,h]=p.size,ops=enc.encode(`q\n${w} 0 0 ${h} 0 0 cm\n/Im0 Do\nQ\n`);obj(id,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${id+1} 0 R >> >> /Contents ${id+2} 0 R >>`);obj(id+1,[`<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`,p.bytes,'\nendstream']);obj(id+2,[`<< /Length ${ops.length} >>\nstream\n`,ops,'\nendstream']);}const start=length;push(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);for(let i=1;i<offsets.length;i++)push(`${String(offsets[i]).padStart(10,'0')} 00000 n \n`);push(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);return new Blob(parts,{type:'application/pdf'});}
 export async function exportBookPdf(data,details,imageBlob=null){if(!labels[data.kind])throw Error('ประเภทกิจกรรมไม่ถูกต้อง');await document.fonts?.ready;const pages=[];await cover(pages,data,details);await schedule(pages,data,details);await assessments(pages,data,details);await photos(pages,data,details,imageBlob);return encodeImagePdf(pages);}

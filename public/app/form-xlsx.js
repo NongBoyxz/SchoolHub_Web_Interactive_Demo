@@ -1,4 +1,4 @@
-import {assessmentGroups} from './assessment-policy.js?v=1.9.4';
+import {assessmentGroups} from './assessment-policy.js?v=1.9.5';
 // SchoolHub v1.6: fill the official workbook *on-device* while retaining its XLSX styles,
 // merges, print settings, worksheets, and relationships. No CDN or student data in assets.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8');

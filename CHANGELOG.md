@@ -1,3 +1,15 @@
+## 1.9.5 — PDF layout refinement and selectable photo layouts
+
+- ปรับตัวสร้าง PDF รวมเล่มให้ยึดตำแหน่งใกล้เคียงแบบฟอร์มจริงมากขึ้น
+- เพิ่มการดึงโลโก้ 2 จุดจากแม่แบบหน้าปกสำหรับ PDF
+- ปรับหน้าภาพประกอบใน PDF ให้คล้ายเอกสารตัวอย่างมากขึ้น
+- เพิ่มตัวเลือกการแบ่งช่องภาพเมื่อมีมากกว่า 1 รูป
+  - 2 รูป: ซ้าย-ขวา หรือ บน-ล่าง
+  - 3 รูป: ซ้ายใหญ่+ขวา 2 ช่อง หรือ บนกว้าง+ล่าง 2 ช่อง
+  - 4 รูป: ตาราง 2×2
+- ใช้เลย์เอาต์ภาพที่เลือกได้ทั้งพรีวิว, Word หน้าภาพประกอบ และ PDF รวมเล่ม
+- อัปเดตเลขเวอร์ชันหน้าเว็บและ `/api/status` เป็น 1.9.5
+
 # SchoolHub v1.9.3 — 2026-12-01
 
 - Activity book photos: append up to four images across multiple picker selections or drag-and-drop batches. Preserve existing photo objects and crop values; layouts reflow to match photo count. Reject excess and invalid files without replacing existing images. Add per-image removal and live image count.
