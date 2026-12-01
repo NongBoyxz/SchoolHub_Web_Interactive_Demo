@@ -1,3 +1,9 @@
+# SchoolHub v1.9.3 — 2026-12-01
+
+- Activity book photos: append up to four images across multiple picker selections or drag-and-drop batches. Preserve existing photo objects and crop values; layouts reflow to match photo count. Reject excess and invalid files without replacing existing images. Add per-image removal and live image count.
+- Remove the duplicate sidebar group “แบบฟอร์มและรายงาน”. Keep CSV roster export and generic other-activity forms (including blank forms and the original template download) under Students and Classrooms; activity-specific assessment/schedule exports stay within their activity tabs.
+- No database schema or template changes. Browser photo drafts remain local and temporary.
+
 # v1.9.2 — Direct photo crop
 
 - Replace photo sliders with pointer dragging, wheel zoom and two-finger pinch.
