@@ -675,7 +675,7 @@ test('v1.9 assessment policy: 16/20, holidays override raw marks, missing and fu
  assert.equal(assessWeeks(weeks,marks,'2027-01-01').attended,16);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'ผ');marks.set(weeks[0].date,new Set(['ลา']));assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'มผ');marks.delete(weeks[1].date);assert.equal(assessWeeks(weeks,marks,'2027-01-01').result,'รอประเมิน');assert.equal(assessWeeks(weeks,marks,'2026-02-01').result,'รอประเมิน');
 });
 
-test('v1.9.1 book policy ignores old grouping except for military club and persists year overrides',async()=>{
+test('v1.9.2 book policy ignores old grouping except for military club and persists year overrides',async()=>{
  const normal=await call('clubs','POST',{name:'ชุมนุมทดสอบแบบรวม v191',year:2569},session);assert.equal(normal.status,201);
  const military=await call('clubs','POST',{name:'ชุมนุมนักศึกษาวิชาทหาร',year:2569},session);assert.equal(military.status,201);
  for(const [club,expected] of [[normal,'all'],[military,'cohort']]){

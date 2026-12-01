@@ -1,3 +1,9 @@
+# v1.9.2 — Direct photo crop
+
+- Replace photo sliders with pointer dragging, wheel zoom and two-finger pinch.
+- Select and reset individual images; preserve existing layout, export and in-memory drafts.
+- No database migration. Local unit/event tests passed; browser and full deployment pending verification.
+
 ## v1.9.1 — เมนูเช็กชื่อในกิจกรรม / แบบประเมินตามชั้นปี นศท.
 
 - ย้ายเช็กชื่อตามห้อง ชุมนุม บำเพ็ญประโยชน์ และลูกเสือ ไปเป็นเมนูย่อยแรกในหมวดของตัวเอง; ไม่มีหมวดเช็กชื่อแยกใน Sidebar

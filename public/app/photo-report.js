@@ -1,5 +1,6 @@
 // SchoolHub v1.8: photographs stay on the device. Generate one activity-specific DOCX per download.
-import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.1';
+import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.2';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.2';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const FRAME_W = 1200, FRAME_H = 900, MAX_SIZE = 10*1024*1024;
 const TEMPLATE = {club:'/templates/SchoolHub_Photo_Club_Template.docx',community:'/templates/SchoolHub_Photo_Community_Template.docx',scout:'/templates/SchoolHub_Photo_Community_Template.docx'};
@@ -84,6 +85,8 @@ export function cropFrameGeometry(imageWidth,imageHeight,zoom=1,x=0,y=0){
 export function mountPhotoReport(container,{kind='club',options={}}={}){
  if(!TEMPLATE[kind])kind='club';
  let img=null,fileUrl=null,x=0,y=0,zoom=1,busy=false,geometry=null,loadToken=0;
+ const crop={get image(){return img;},get x(){return x;},set x(v){x=v;},get y(){return y;},set y(v){y=v;},get zoom(){return zoom;},set zoom(v){zoom=v;}};
+ const tile=[0,0,FRAME_W,FRAME_H];
  const targets=kind==='club'?(options.clubs||[]):(options.rooms||[]);
  container.innerHTML=`<div class="photo-report stack">
   <div class="banner">แนบภาพประกอบกิจกรรมของโรงเรียน • ครอปภาพก่อนดาวน์โหลดเอกสาร Word • ประมวลผลบนอุปกรณ์ของคุณโดยไม่ส่งภาพขึ้นเซิร์ฟเวอร์</div>
@@ -92,16 +95,16 @@ export function mountPhotoReport(container,{kind='club',options={}}={}){
     <label class="field"><span>เลือกรูป JPG / PNG / WebP (สูงสุด 10 MB)</span><input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
     <p id="photo-preview-status" class="photo-upload-status" role="status" aria-live="polite">เมื่อเลือกรูปภาพ ระบบจะแสดงตัวอย่างในกรอบด้านล่าง</p>
     <div id="photo-preview-area" class="photo-editor" aria-label="พื้นที่ครอปภาพประกอบ">
-      <div id="photo-frame" class="photo-frame" role="img" aria-label="ตัวอย่างภาพที่จะใส่ในเอกสาร กรอบแนวนอนสัดส่วน 4 ต่อ 3">
+      <div id="photo-frame" class="photo-frame" tabindex="0" style="touch-action:auto;user-select:none" role="img" aria-label="ตัวอย่างภาพที่จะใส่ในเอกสาร กรอบแนวนอนสัดส่วน 4 ต่อ 3">
         <div id="photo-placeholder" class="photo-placeholder">🖼️<span>ยังไม่ได้เลือกรูปภาพ</span><small>รูปตัวอย่างจะแสดงในกรอบนี้</small></div>
         <img id="photo-preview" alt="ตัวอย่างภาพครอป 4 ต่อ 3" draggable="false" hidden>
         <div class="photo-guides" aria-hidden="true"></div>
       </div>
-      <p class="mini" id="photo-file-info">เลือกรูป แล้วใช้นิ้วหรือเมาส์ลากเพื่อเลื่อนภาพในกรอบ 4:3</p>
+      <p class="mini" id="photo-file-info">ลากเพื่อเลื่อนภาพ • หมุนล้อเมาส์หรือใช้สองนิ้วเพื่อซูม</p>
     </div>
     <canvas id="photo-crop" width="${FRAME_W}" height="${FRAME_H}" hidden aria-hidden="true"></canvas>
-    <label class="field"><span>ซูมภาพ <strong id="photo-scale-label">100%</strong></span><input type="range" id="photo-zoom" min="100" max="300" step="5" value="100" disabled></label>
-    <button class="btn" id="photo-center" type="button" disabled>จัดภาพให้อยู่ตรงกลาง</button>
+    <div class="actions"><button class="btn" type="button" id="photo-out" disabled aria-label="ซูมออก">−</button><button class="btn" type="button" id="photo-in" disabled aria-label="ซูมเข้า">+</button><strong id="photo-scale-label">100%</strong></div>
+    <button class="btn" id="photo-center" type="button" disabled>คืนค่าภาพ</button>
    </section>
    <section class="card stack"><h3>2. ข้อมูลในเอกสาร ${label[kind]}</h3>
     <label class="field"><span>เลือก${kind==='club'?'ชุมนุม':'ห้องเรียน'}เพื่อช่วยกรอกชื่อกิจกรรม</span><select id="photo-target"><option value="">กรอกเอง</option>${targets.map(t=>`<option value="${html(t.id)}">${html(kind==='club'?t.name:`ม.${t.grade}/${t.room_no}`)}</option>`).join('')}</select></label>
@@ -118,17 +121,17 @@ export function mountPhotoReport(container,{kind='club',options={}}={}){
  const previewStatus=$('photo-preview-status');
  const message=$('photo-message');
  function resetImage(){
-   loadToken++;
+   loadToken++;gestures.clear();
    if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=null;}
    img=null;geometry=null;x=0;y=0;zoom=1;preview.hidden=true;preview.removeAttribute('src');
-   $('photo-placeholder').hidden=false;$('photo-zoom').value='100';$('photo-zoom').disabled=true;
+   $('photo-placeholder').hidden=false;$('photo-in').disabled=true;$('photo-out').disabled=true;frame.style.cursor='default';frame.style.touchAction='auto';
    $('photo-center').disabled=true;$('photo-download').disabled=true;$('photo-scale-label').textContent='100%';
-   $('photo-file-info').textContent='เลือกรูป แล้วใช้นิ้วหรือเมาส์ลากเพื่อเลื่อนภาพในกรอบ 4:3';
+   $('photo-file-info').textContent='ลากเพื่อเลื่อนภาพ • หมุนล้อเมาส์หรือใช้สองนิ้วเพื่อซูม';
    previewStatus.dataset.state='idle';previewStatus.textContent='เมื่อเลือกรูปภาพ ระบบจะแสดงตัวอย่างในกรอบด้านล่าง';
  }
  function draw(){
    if(!img)return;
-   geometry=cropFrameGeometry(img.naturalWidth,img.naturalHeight,zoom,x,y);x=geometry.x;y=geometry.y;
+   geometry=cropRect(crop,tile);$('photo-scale-label').textContent=Math.round(zoom*100)+'%';$('photo-in').disabled=zoom>=3;$('photo-out').disabled=zoom<=1;
    // Percent sizing makes the preview reliable even if the CSS frame is resized.
    preview.style.left=(geometry.left/FRAME_W*100)+'%';
    preview.style.top=(geometry.top/FRAME_H*100)+'%';
@@ -190,25 +193,17 @@ export function mountPhotoReport(container,{kind='club',options={}}={}){
    loaded.id='photo-preview';loaded.alt='ตัวอย่างภาพครอป 4 ต่อ 3';loaded.draggable=false;
    loaded.hidden=false;preview.replaceWith(loaded);preview=loaded;
    $('photo-placeholder').hidden=true;
-   $('photo-zoom').disabled=false;$('photo-center').disabled=false;$('photo-download').disabled=false;
+   frame.style.cursor='grab';frame.style.touchAction='none';$('photo-center').disabled=false;$('photo-download').disabled=false;
    $('photo-file-info').textContent=`${file.name} • ${img.naturalWidth} × ${img.naturalHeight} พิกเซล • ลากเพื่อเลื่อนและซูมเพื่อครอป`;
    previewStatus.dataset.state='success';previewStatus.textContent=`แสดงภาพตัวอย่างแล้ว (${format==='unknown'?'ไฟล์ภาพ':format.toUpperCase()}) • สามารถครอปภาพได้ทันที`;
    message.textContent='';draw();
  }
  $('photo-file').addEventListener('change',handleFileSelection);
- $('photo-zoom').oninput=()=>{zoom=Number($('photo-zoom').value)/100;$('photo-scale-label').textContent=$('photo-zoom').value+'%';draw();};
- $('photo-center').onclick=()=>{x=y=0;draw();};
- let drag=null;frame.addEventListener('pointerdown',e=>{
-   if(!img)return;drag={id:e.pointerId,px:e.clientX,py:e.clientY};
-   try{frame.setPointerCapture(e.pointerId);}catch{}
- });
- frame.addEventListener('pointermove',e=>{
-   if(!drag||e.pointerId!==drag.id)return;
-   const rect=frame.getBoundingClientRect();if(!rect.width||!rect.height)return;
-   x+=(e.clientX-drag.px)*FRAME_W/rect.width;y+=(e.clientY-drag.py)*FRAME_H/rect.height;
-   drag.px=e.clientX;drag.py=e.clientY;draw();
- });
- const endDrag=()=>{drag=null;};frame.addEventListener('pointerup',endDrag);frame.addEventListener('pointercancel',endDrag);
+ const gestures=bindCropGestures(frame,{tiles:()=>[tile],photos:()=>img?[crop]:[],change:draw});
+ function zoomBy(f){if(img){zoomCrop(crop,tile,zoom*f,{x:FRAME_W/2,y:FRAME_H/2});draw();}}
+ $('photo-in').onclick=()=>zoomBy(1.15);$('photo-out').onclick=()=>zoomBy(1/1.15);
+ $('photo-center').onclick=()=>{x=y=0;zoom=1;draw();};
+ frame.addEventListener('keydown',e=>{if(!img)return;const dirs={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]};if(e.key in dirs){e.preventDefault();moveCrop(crop,tile,...dirs[e.key]);draw();}else if(['+','=','-'].includes(e.key)){e.preventDefault();zoomBy(e.key==='-'?1/1.15:1.15);}});
  $('photo-target').onchange=()=>{const entry=targets.find(t=>String(t.id)===$('photo-target').value);if(entry)$('photo-activity').value=kind==='club'?entry.name:`บำเพ็ญประโยชน์ ห้อง ม.${entry.grade}/${entry.room_no}`;};
  $('photo-download').onclick=async()=>{
    if(!img||!geometry||busy)return;busy=true;$('photo-download').disabled=true;message.textContent='กำลังสร้างเอกสาร Word…';
