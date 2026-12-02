@@ -1,3 +1,9 @@
+## 1.10.4 — Assessment detail visibility and recovery
+
+- Rename ad-prefixed CSS selectors to neutral SchoolHub selectors to avoid potential cosmetic filtering.
+- Preserve the room overview when opening details. Restore visible error messages even when rendering fails.
+- Test with simulated cosmetic filtering and API/render errors. No schema or assessment logic changes.
+
 ## 1.10.3 — In-page assessment details
 
 - Replace the assessment dialog with a normal in-page detail view.
