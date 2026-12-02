@@ -1,6 +1,6 @@
-// SchoolHub v1.9.5: local, image-based PDF. No external service, dependency, or font asset.
-import {assessmentGroups} from './assessment-policy.js?v=1.9.5';
-import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.5';
+// SchoolHub v1.9.6: local, image-based PDF. No external service, dependency, or font asset.
+import {assessmentGroups} from './assessment-policy.js?v=1.9.6';
+import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.6';
 const A4=[595.28,841.89],LAND=[841.89,595.28],SCALE=3;
 const FONT='"TH Sarabun New", "Sarabun", "Noto Sans Thai", "Noto Sans Thai Looped", "Tahoma", sans-serif';
 const enc=new TextEncoder(),labels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
@@ -19,6 +19,10 @@ function fitMulti(c,value,x,y,width,height,size=12){let lines=wrap(c,value,width
 function makePage(size=A4){const canvas=document.createElement('canvas');canvas.width=Math.round(size[0]*SCALE);canvas.height=Math.round(size[1]*SCALE);const c=canvas.getContext('2d',{alpha:false});c.scale(canvas.width/size[0],canvas.height/size[1]);c.fillStyle='#fff';c.fillRect(0,0,...size);return {canvas,c,size};}
 function jpeg(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้า PDF ไม่สำเร็จ')),'image/jpeg',.95));}
 async function appendPage(pages,p){const bytes=new Uint8Array(await (await jpeg(p.canvas)).arrayBuffer());pages.push({bytes,width:p.canvas.width,height:p.canvas.height,size:p.size});p.canvas.width=p.canvas.height=1;}
+async function decodeBitmap(blob){
+ if(globalThis.createImageBitmap){try{return await createImageBitmap(blob);}catch{}}
+ const url=URL.createObjectURL(blob);try{return await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('ไม่สามารถเปิดภาพสำหรับ PDF'));im.src=url;});}finally{URL.revokeObjectURL(url);}
+}
 async function loadLogos(kind){
  const response=await fetch(`/templates/SchoolHub_Cover_${kind==='club'?'club':'community'}.docx`);
  if(!response.ok)throw Error('ไม่พบต้นฉบับหน้าปก');
@@ -27,8 +31,8 @@ async function loadLogos(kind){
  const crest=media('image1.png'),world=media('image2.png');
  if(!crest||!world)throw Error('ไม่พบโลโก้ครบในแม่แบบหน้าปก');
  const [crestImage,worldImage]=await Promise.all([
-  createImageBitmap(new Blob([await uncompressed(crest)],{type:'image/png'})),
-  createImageBitmap(new Blob([await uncompressed(world)],{type:'image/png'}))
+  decodeBitmap(new Blob([await uncompressed(crest)],{type:'image/png'})),
+  decodeBitmap(new Blob([await uncompressed(world)],{type:'image/png'}))
  ]);
  return {crest:crestImage,world:worldImage};
 }
@@ -36,34 +40,40 @@ function heading(c,title,d,width=A4[0]){txt(c,title,width/2,35,{size:17,bold:tru
 function footer(c,label,size=A4){txt(c,label,size[0]/2,size[1]-22,{size:9,align:'center',max:size[0]-60});}
 function cell(c,t,x,y,w,h,{size=10,align='center',fill}={}){box(c,x,y,w,h,fill);txt(c,t,align==='left'?x+3:x+w/2,y+h/2,{size,align,max:w-5});}
 async function cover(pages,d,details){
- const p=makePage(),c=p.c,W=p.size[0],H=p.size[1],m=42,ww=W-2*m;
+ const p=makePage(),c=p.c,W=p.size[0],H=p.size[1],m=44,ww=W-2*m;
  const {crest,world}=await loadLogos(d.kind);
  try{
-  const crestH=78,crestW=crestH*crest.width/crest.height;
-  const worldW=242,worldH=worldW*world.height/world.width;
-  c.drawImage(crest,m+12,28,crestW,crestH);
-  c.drawImage(world,W-m-worldW+8,22,worldW,worldH);
+  const ch=79,cw=ch*crest.width/crest.height,wwLogo=236,wh=wwLogo*world.height/world.width,gap=10,left=(W-cw-gap-wwLogo)/2;
+  c.drawImage(crest,left,32,cw,ch);c.drawImage(world,left+cw+gap,32+(ch-wh)/2,wwLogo,wh);
  }finally{crest.close?.();world.close?.();}
- txt(c,'แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',W/2,127,{size:19,bold:true,align:'center'});
- txt(c,`(${labels[d.kind]})`,W/2,154,{size:17,bold:true,align:'center'});
- txt(c,`ภาคเรียนที่ ${d.term} ปีการศึกษา ${d.year}    ${school}`,W/2,180,{size:15,align:'center',max:ww});
- txt(c,`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,W/2,219,{size:17,bold:true,align:'center',max:ww});
- txt(c,'ครูที่ปรึกษากิจกรรม',m+10,270,{size:15,bold:true});
- txt(c,details.advisor1||'........................................................',m+28,295,{size:14,max:ww-50});
- if(details.advisor2)txt(c,details.advisor2,m+28,317,{size:14,max:ww-50});
- txt(c,'ผลการเรียนรู้ของกิจกรรม',m+10,360,{size:15,bold:true});
- fitMulti(c,details.objectives||'................................................................................................',m+22,385,ww-44,118,13);
- txt(c,'สรุปผลการเรียน',W/2,535,{size:15,bold:true,align:'center'});
- const widths=[118,123,123,ww-364],heads=['จำนวนนักเรียน','ผ่าน','ไม่ผ่าน','หมายเหตุ'];
+ box(c,23,23,W-46,H-46);box(c,25,25,W-50,H-50);
+ txt(c,'แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',W/2,130,{size:18,bold:true,align:'center'});
+ txt(c,`(${labels[d.kind]})`,W/2,158,{size:16,align:'center'});
+ txt(c,`ภาคเรียนที่ ${d.term} ปีการศึกษา ${d.year}    ${school}`,W/2,185,{size:14,align:'center',max:ww});
+ txt(c,`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,W/2,220,{size:16,align:'center',max:ww});
+ txt(c,'ครูที่ปรึกษากิจกรรม',m+8,250,{size:14,bold:true});
+ txt(c,details.advisor1||'........................................................',m+27,272,{size:13,max:ww-35});
+ if(details.advisor2)txt(c,details.advisor2,m+27,292,{size:13,max:ww-35});
+ txt(c,'ผลการเรียนรู้ของกิจกรรม',m+8,318,{size:14,bold:true});
+ fitMulti(c,details.objectives||'................................................................................................',m+22,342,ww-44,94,13);
+ txt(c,'สรุปผลการเรียน',m+8,450,{size:14,bold:true});
+ const col=ww/4,y=463,h=18;
+ cell(c,'จำนวนนักเรียน',m,y,col,h*2,{size:12});cell(c,'สรุปผลการเรียน',m+col,y,col*2,h,{size:12});cell(c,'หมายเหตุ',m+col*3,y,col,h*2,{size:12});
+ cell(c,'ผ่าน',m+col,y+h,col,h,{size:12});cell(c,'ไม่ผ่าน',m+col*2,y+h,col,h,{size:12});
  const pass=d.students.filter(s=>s.result==='ผ').length,fail=d.students.filter(s=>s.result==='มผ').length,pending=d.students.length-pass-fail;
- const vals=[d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''];
- let x=m,y=553;for(let i=0;i<heads.length;i++){cell(c,heads[i],x,y,widths[i],26,{size:12,fill:'#f5f5f5'});cell(c,vals[i],x,y+26,widths[i],42,{size:13});x+=widths[i];}
- txt(c,'อนุมัติผลการเรียน',m+8,651,{size:14,bold:true});
- const roles=['ครูที่ปรึกษากิจกรรม','หัวหน้ากิจกรรมพัฒนาผู้เรียน','หัวหน้างานวัดผล'];
- roles.forEach((role,i)=>{const yy=680+i*34;txt(c,'ลงชื่อ.................................................',m+22,yy,{size:12,max:250});txt(c,role,m+320,yy,{size:12,max:ww-320});});
- txt(c,'เรียนเสนอโปรดพิจารณา',m+8,791,{size:13,bold:true});
- txt(c,'ลงชื่อ.................................................',m+22,817,{size:12,max:250});
- txt(c,'รองผู้อำนวยการโรงเรียน',m+320,817,{size:12,max:ww-320});
+ [d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''].forEach((v,i)=>cell(c,v,m+col*i,y+h*2,col,36,{size:13}));
+ const printed=(v)=>v?`(${v})`:'(...........................................)';
+ function sign(role,person,yy){txt(c,'ลงชื่อ',m+12,yy,{size:12});line(c,m+45,yy+5,m+204,yy+5);txt(c,printed(person),m+125,yy+15,{size:11,align:'center',max:164});txt(c,role,m+216,yy,{size:12,max:ww-218});}
+ txt(c,'อนุมัติผลการเรียน',m+8,555,{size:14,bold:true});
+ sign('ครูที่ปรึกษากิจกรรม',details.advisorSign||details.advisor1,580);
+ sign('หัวหน้ากิจกรรมพัฒนาผู้เรียน',details.activityHead,610);
+ sign('หัวหน้างานวัดผล',details.assessmentHead,640);
+ txt(c,'เรียนเสนอโปรดพิจารณา',m+8,670,{size:13,bold:true});
+ sign('รองผู้อำนวยการโรงเรียน',details.deputyDirector??'นางสาวอภิญญา ยอดนิล',693);
+ txt(c,'(  ) อนุมัติ                      (  ) ไม่อนุมัติ',W/2,738,{size:13,align:'center'});
+ txt(c,'ลงชื่อ',W/2-105,760,{size:12});line(c,W/2-70,765,W/2+110,765);
+ txt(c,printed(details.director??'นายเกษม รัตนพรหม'),W/2+20,781,{size:12,align:'center',max:230});
+ txt(c,`ผู้อำนวยการ${school}`,W/2,804,{size:12,align:'center',max:ww});
  await appendPage(pages,p);
 }
 async function schedule(pages,d,details){
@@ -104,7 +114,7 @@ async function photos(pages,d,details,imageBlob){
  const boxY=70,boxH=355;
  box(c,m,boxY,ww,boxH);
  if(imageBlob){
-  const im=await createImageBitmap(imageBlob);
+  const im=await decodeBitmap(imageBlob);
   try{
    const ratio=Math.min((ww-16)/im.width,(boxH-16)/im.height);
    const dw=im.width*ratio,dh=im.height*ratio;

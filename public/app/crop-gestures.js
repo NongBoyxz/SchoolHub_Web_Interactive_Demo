@@ -2,8 +2,9 @@
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 export function cropRect(photo,tile){
  const [x,y,w,h]=tile,im=photo.image;
- const scale=Math.max(w/im.naturalWidth,h/im.naturalHeight)*photo.zoom;
- const width=im.naturalWidth*scale,height=im.naturalHeight*scale;
+ const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+ const scale=Math.max(w/iw,h/ih)*photo.zoom;
+ const width=iw*scale,height=ih*scale;
  return {left:x+(w-width)*(photo.x+1)/2,top:y+(h-height)*(photo.y+1)/2,width,height};
 }
 export function moveCrop(photo,tile,dx,dy){
