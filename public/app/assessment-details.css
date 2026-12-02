@@ -36,3 +36,6 @@
 @media(max-width:480px){#assessment-detail-panel .sh-result-header{flex-direction:column;align-items:stretch}#assessment-detail-panel .sh-result-close{align-self:flex-start}#assessment-detail-panel .sh-result-stat strong{font-size:21px}}
 
 #assessment-detail-panel{margin-bottom:16px}
+
+/* Only the chosen assessment view is visible, even if host CSS sets display. */
+#ov-results > #ov-room-list[hidden]{display:none!important}

@@ -1,3 +1,10 @@
+## 1.10.6 — Assessment room list visibility
+
+- Hide the room overview while student details are open, including loading and error states.
+- Restore the same room list and focus on return; retain deep-link routing.
+- Keep a recovery back button if the detail panel is hidden by external CSS.
+- No database changes.
+
 ## 1.10.5 — URL navigation and deep links
 
 - เพิ่ม Hash Router ภายใต้ `/app/` สำหรับทุกเมนูและหน้ากิจกรรม รองรับ Back/Forward และเปิด URL เดิมหลังเข้าสู่ระบบหรือรีเฟรช

@@ -11,20 +11,21 @@ export function assessmentCounts(students){return {all:students.length,'ผ':stu
 let active=null;
 export function closeAssessmentDetails(){active?.close();}
 function el(tag,cls='',value=''){const e=document.createElement(tag);if(cls)e.className=cls;if(value)e.textContent=value;return e;}
-export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger,mount,onUserClose}){
+export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger,mount,roomList,onUserClose}){
  closeAssessmentDetails();
  const p=new URLSearchParams(params);p.set('room_id',String(room.id));
- if(!mount?.isConnected)throw Error('ไม่พบพื้นที่แสดงรายละเอียด');
+ if(!mount?.isConnected||!roomList?.isConnected||roomList.parentNode!==mount)throw Error('ไม่พบพื้นที่แสดงรายละเอียด');
  // Use the normal document flow: no dialog, overlay, shadow root or inline style.
  const panel=el('section','assessment-detail-panel');panel.id='assessment-detail-panel';panel.setAttribute('aria-labelledby','assessment-detail-heading');
  const frame=el('div','sh-result-frame'),header=el('div','sh-result-header'),heading=el('div'),title=el('h2','','รายละเอียดผลประเมิน — ม.'+room.grade+'/'+room.room_no);title.id='assessment-detail-heading';title.tabIndex=-1;
  heading.append(title,el('p','sh-result-muted',`${activityLabel} · ปีการศึกษา ${p.get('year')} · ภาคเรียน ${p.get('term')}`));
  const closeButton=el('button','sh-result-close','กลับไปยังรายชื่อห้อง');closeButton.type='button';header.append(heading,closeButton);
  const body=el('div','sh-result-body'),message=el('div','sh-result-message','กำลังโหลดรายละเอียด…');message.setAttribute('role','status');message.setAttribute('aria-live','polite');body.append(message);frame.append(header,body);panel.append(frame);
- // Keep the room list in the DOM, even if rendering or network loading fails.
+ // Retain the room list and its handlers, but show only one view at a time.
  mount.prepend(panel);
+ roomList.hidden=true;
  let controller=null,timer=null,closed=false,request=0;
- const handle={close(){if(closed)return;closed=true;request++;controller?.abort();clearTimeout(timer);if(panel.parentNode===mount)panel.remove();if(active===handle)active=null;if(trigger?.isConnected){trigger.focus({preventScroll:true});trigger.scrollIntoView({block:'nearest'});}}};
+ const handle={close(){if(closed)return;closed=true;request++;controller?.abort();clearTimeout(timer);if(panel.parentNode===mount)panel.remove();roomList.hidden=false;if(active===handle)active=null;if(trigger?.isConnected){trigger.focus({preventScroll:true});trigger.scrollIntoView({block:'nearest'});}}};
  active=handle;closeButton.onclick=()=>{handle.close();onUserClose?.();};
  function reveal(){try{title.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'auto'});}catch{}}
  reveal();
@@ -50,9 +51,9 @@ export function openAssessmentDetails({room,params,activityLabel,load,clubName,t
   catch(e){if(closed||id!==request)return;showError(timeout?Error('ใช้เวลานานเกินไป กรุณาลองใหม่'):e);}
   finally{if(id===request)clearTimeout(timer);}
  }
- // If a browser extension or host style suppresses the panel, keep a visible
- // message next to the original room list instead of leaving an empty view.
- const visibilityCheck=()=>{if(closed||!panel.isConnected)return;const rect=frame.getBoundingClientRect();if(rect.width<2||rect.height<2||getComputedStyle(frame).visibility==='hidden'){const warning=el('p','warning-box','หน้ารายละเอียดถูกซ่อนโดยการตั้งค่าเบราว์เซอร์หรือส่วนขยาย กรุณาลองปิดตัวบล็อกเนื้อหาเฉพาะเว็บไซต์นี้แล้วเปิดใหม่');warning.setAttribute('role','alert');panel.before(warning);const oldClose=handle.close;handle.close=()=>{warning.remove();oldClose();};}};
+ // If a browser extension suppresses the panel, provide a separate back button
+ // so the user can always restore the original room list.
+ const visibilityCheck=()=>{if(closed||!panel.isConnected)return;const rect=frame.getBoundingClientRect();if(rect.width<2||rect.height<2||getComputedStyle(frame).visibility==='hidden'){const warning=el('p','warning-box','หน้ารายละเอียดถูกซ่อนโดยการตั้งค่าเบราว์เซอร์หรือส่วนขยาย กรุณาลองปิดตัวบล็อกเนื้อหาเฉพาะเว็บไซต์นี้แล้วเปิดใหม่');warning.setAttribute('role','alert');const back=el('button','btn','กลับไปยังรายชื่อห้อง');back.type='button';back.onclick=()=>{handle.close();onUserClose?.();};warning.append(document.createElement('br'),back);panel.before(warning);const oldClose=handle.close;handle.close=()=>{warning.remove();oldClose();};}};
  requestAnimationFrame(visibilityCheck);
  void fetchDetails();return handle;
 }
