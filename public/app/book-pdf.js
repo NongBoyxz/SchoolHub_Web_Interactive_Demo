@@ -1,6 +1,6 @@
-// SchoolHub v1.9.9: local, image-based PDF. Uses the existing official template font at runtime; no external service.
-import {assessmentGroups} from './assessment-policy.js?v=1.9.9';
-import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.9';
+// SchoolHub v1.10.0: local, image-based PDF. Uses the existing official template font at runtime; no external service.
+import {assessmentGroups} from './assessment-policy.js?v=1.10.0';
+import {getEntries,uncompressed} from './form-xlsx.js?v=1.10.0';
 const A4=[595.28,841.89],LAND=[841.89,595.28],SCALE=3;
 const FALLBACK_FONT='"TH Sarabun New", "Sarabun", "Noto Sans Thai", "Noto Sans Thai Looped", "Tahoma", sans-serif';
 const enc=new TextEncoder(),labels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
@@ -130,9 +130,9 @@ async function assessments(pages,d,details){
  heading(c,`แบบประเมินการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label} ${group.label||''}`,d,W);txt(c,`${group.label||'รวมทุกระดับชั้น'} • หน้า ${part}`,W/2,69,{size:12,align:'center'});
  let x=m;for(let j=0;j<widths.length;j++){const w=widths[j];if(j>=26&&j<=30){if(j===26)cell(c,'ผลการเรียนรู้',x,top,w*5,23,{size:11,fill:'#f5f5f5'});cell(c,headers[j],x,top+23,w,37,{size:11,fill:'#f5f5f5'});x+=w;continue;}box(c,x,top,w,60,'#f5f5f5');if(j>=5&&j<25){txt(c,headers[j],x+w/2,top+8,{size:11,align:'center'});line(c,x,top+16,x+w,top+16);const dt=date(d.calendar?.weeks?.[j-5]?.date);if(dt){c.save();c.translate(x+w/2,top+38);c.rotate(-Math.PI/2);txt(c,dt,0,0,{size:11,align:'center',max:40});c.restore();}}else{const lines=wrap(c,headers[j],w-3,12);lines.forEach((v,i)=>txt(c,v,x+w/2,top+30+(i-(lines.length-1)/2)*12,{size:12,align:'center'}));}x+=w;}
  let y=top+60,drawn=0;
- while(cursor<group.students.length&&drawn<capacity){const s=group.students[cursor],values=[d.kind==='club'?cursor+1:s.roll_no??'',s.student_no,name(s),s.last_name,`ม.${s.grade}/${s.room_no}`,...Array.from({length:20},(_,j)=>{const st=s.statuses?.[j];return st==='มา'||st==='สาย'?'/':st==='ลา'||st==='ขาด'?'0':'';}),s.recorded>0?s.attended:'','','','','','',s.result==='รอประเมิน'?'':s.result,s.result==='รอประเมิน'?'รอประเมิน':''];
- const h=Math.max(rowH,...values.map((v,j)=>j===2||j===3?17:wrap(c,v,widths[j]-6,14).length*15.68+3));if(drawn&&y+h>LAND[1]-36)break;
- let x=m;for(let j=0;j<widths.length;j++){if(j===2||j===3)fittedNameCell(c,values[j],x,y,widths[j],h);else fixedCell(c,values[j],x,y,widths[j],h,14);x+=widths[j];}y+=h;cursor++;drawn++;
+ while(cursor<group.students.length&&drawn<capacity){const s=group.students[cursor],values=[d.kind==='club'?cursor+1:s.roll_no??'',s.student_no,name(s),s.last_name,`ม.${s.grade}/${s.room_no}`,...Array.from({length:20},(_,j)=>{const st=s.statuses?.[j];return st==='มา'||st==='สาย'?'/':st==='ลา'||st==='ขาด'?'0':'';}),s.recorded>0?s.attended:'','','','','','',s.result==='รอประเมิน'?'':s.result,s.assessment_note|| (s.result==='มผ'?s.assessment_reason||'':s.result==='รอประเมิน'?'รอประเมิน':'')];
+ const h=Math.max(rowH,...values.map((v,j)=>j===2||j===3?17:j===widths.length-1?wrap(c,v,widths[j]-6,10).length*11.2+4:wrap(c,v,widths[j]-6,14).length*15.68+3));if(drawn&&y+h>LAND[1]-36)break;
+ let x=m;for(let j=0;j<widths.length;j++){if(j===2||j===3)fittedNameCell(c,values[j],x,y,widths[j],h);else fixedCell(c,values[j],x,y,widths[j],h,j===widths.length-1?10:14);x+=widths[j];}y+=h;cursor++;drawn++;
  }
  while(drawn<20&&y+rowH<=LAND[1]-36){let x=m;for(const w of widths){box(c,x,y,w,rowH);x+=w;}y+=rowH;drawn++;}
  footer(c,'/ = มา/สาย • 0 = ลา/ขาด • ช่องว่าง = ยังไม่มีข้อมูล • ไม่สรุปผลจนบันทึกครบ 20 สัปดาห์',LAND);await appendPage(pages,p);

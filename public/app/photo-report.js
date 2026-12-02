@@ -1,7 +1,7 @@
-import {icon} from './icons.js?v=1.9.9';
+import {icon} from './icons.js?v=1.10.0';
 // SchoolHub v1.8: photographs stay on the device. Generate one activity-specific DOCX per download.
-import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.9';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.9';
+import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.10.0';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.10.0';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const FRAME_W = 1200, FRAME_H = 900, MAX_SIZE = 10*1024*1024;
 const TEMPLATE = {club:'/templates/SchoolHub_Photo_Club_Template.docx',community:'/templates/SchoolHub_Photo_Community_Template.docx',scout:'/templates/SchoolHub_Photo_Community_Template.docx'};

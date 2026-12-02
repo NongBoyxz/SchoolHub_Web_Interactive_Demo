@@ -1,4 +1,4 @@
-import {assessmentGroups} from './assessment-policy.js?v=1.9.9';
+import {assessmentGroups} from './assessment-policy.js?v=1.10.0';
 // SchoolHub v1.6: fill the official workbook *on-device* while retaining its XLSX styles,
 // merges, print settings, worksheets, and relationships. No CDN or student data in assets.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8');
@@ -57,7 +57,7 @@ function packageZip(entries){
  return new Blob([...sections,...index,end],{type:'application/zip'});
 }
 function updateEntry(entry,content){const bytes=enc.encode(content);return {...entry,method:0,crc:crc32(bytes),plainSize:bytes.length,packed:bytes};}
-function patchCells(xml,updates,bookPage=null,nameStyles=null){
+function patchCells(xml,updates,bookPage=null,nameStyles=null,noteStyle=null){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.getElementsByTagName('parsererror').length)throw Error('แบบฟอร์มต้นฉบับมี XML ที่ไม่ถูกต้อง');
  const ns=doc.documentElement.namespaceURI,data=doc.getElementsByTagNameNS(ns,'sheetData')[0];
@@ -110,7 +110,8 @@ function patchCells(xml,updates,bookPage=null,nameStyles=null){
     if(nameStyles)for(let n=5;n<=lastRow;n++){
      const row=rows.get(n);if(!row)continue;
      for(const col of ['D','E']){const cell=[...row.children].find(c=>c.getAttribute('r')===col+n);if(cell){const id=Number(cell.getAttribute('s')||0);cell.setAttribute('s',String(nameStyles[id]??nameStyles[0]));}}
-     if(updates['D'+n]||updates['E'+n]){row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht')||0),18)));row.setAttribute('customHeight','1');}
+     if(noteStyle!==null&&updates['AH'+n]){const noteCell=[...row.children].find(c=>c.getAttribute('r')==='AH'+n);if(noteCell)noteCell.setAttribute('s',String(noteStyle));}
+     if(updates['D'+n]||updates['E'+n]){row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht')||0),18,Math.ceil(String(updates['AH'+n]||'').length/10)*15)));row.setAttribute('customHeight','1');}
     }
     const dateRow=rows.get(4);if(dateRow){dateRow.setAttribute('ht','66');dateRow.setAttribute('customHeight','1');}
    }else{
@@ -228,7 +229,7 @@ async function buildSingle(archive,opts,page,index,total){
     const code=book?((st==='มา'||st==='สาย')?'/':st?'0':''):statusAbbr(st);
     if(code){chosen[`${column(7+w)}${row}`]=code;if(st==='มา'||st==='สาย')attended++;}
   }
-  if(book){chosen[`AA${row}`]=s.recorded>0?s.attended:null;chosen[`AG${row}`]=s.result==='รอประเมิน'?'':s.result;chosen[`AH${row}`]=s.result==='รอประเมิน'?'รอประเมิน':'';}else if(kind==='community'&&attended)chosen[`AA${row}`]=attended;
+  if(book){chosen[`AA${row}`]=s.recorded>0?s.attended:null;chosen[`AG${row}`]=s.result==='รอประเมิน'?'':s.result;chosen[`AH${row}`]=s.assessment_note||(s.result==='มผ'?s.assessment_reason||'':s.result==='รอประเมิน'?'รอประเมิน':'');}else if(kind==='community'&&attended)chosen[`AA${row}`]=attended;
  }
  if(!book&&kind==='community')chosen.AJ6='ม=มา ส=สาย ล=ลา ข=ขาด (ช่องว่าง=ยังไม่ระบุ)';
  else if(!book) changes['xl/worksheets/sheet2.xml'].AJ6='ช่องว่าง = ยังไม่มีข้อมูลเช็กชื่อ';
@@ -239,11 +240,11 @@ async function buildSingle(archive,opts,page,index,total){
  const fontId=[...fonts.children].findIndex(f=>f.getElementsByTagNameNS(ns,'name')[0]?.getAttribute('val')==='TH SarabunPSK'&&f.getElementsByTagNameNS(ns,'sz')[0]?.getAttribute('val')==='14'&&!f.getElementsByTagNameNS(ns,'b').length&&!f.getElementsByTagNameNS(ns,'i').length);
  if(fontId<0)throw Error('ไม่พบฟอนต์รายชื่อ 14 pt ในแม่แบบ');
  if(book)for(const i of [49,50,51,55,56]){const style=styles.children[i];if(!style)continue;let align=style.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=styleDoc.createElementNS(ns,'alignment');style.append(align);}align.setAttribute('wrapText','1');align.setAttribute('vertical','center');style.setAttribute('applyAlignment','1');}
- const nameStyles=[...styles.children].map(style=>{const clone=style.cloneNode(true);clone.setAttribute('fontId',String(fontId));clone.setAttribute('applyFont','1');clone.setAttribute('applyAlignment','1');let align=clone.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=styleDoc.createElementNS(ns,'alignment');clone.insertBefore(align,clone.firstChild);}align.setAttribute('horizontal','left');align.setAttribute('vertical','center');align.setAttribute('wrapText','0');align.setAttribute('shrinkToFit','1');align.removeAttribute('textRotation');align.removeAttribute('indent');const id=styles.children.length;styles.append(clone);return id;});styles.setAttribute('count',String(styles.children.length));
+ const nameStyles=[...styles.children].map(style=>{const clone=style.cloneNode(true);clone.setAttribute('fontId',String(fontId));clone.setAttribute('applyFont','1');clone.setAttribute('applyAlignment','1');let align=clone.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=styleDoc.createElementNS(ns,'alignment');clone.insertBefore(align,clone.firstChild);}align.setAttribute('horizontal','left');align.setAttribute('vertical','center');align.setAttribute('wrapText','0');align.setAttribute('shrinkToFit','1');align.removeAttribute('textRotation');align.removeAttribute('indent');const id=styles.children.length;styles.append(clone);return id;});const noteClone=styles.children[7].cloneNode(true);noteClone.setAttribute('fontId',String(fontId));noteClone.setAttribute('applyFont','1');noteClone.setAttribute('applyAlignment','1');let noteAlign=noteClone.getElementsByTagNameNS(ns,'alignment')[0];if(!noteAlign){noteAlign=styleDoc.createElementNS(ns,'alignment');noteClone.append(noteAlign);}noteAlign.setAttribute('wrapText','1');noteAlign.setAttribute('shrinkToFit','0');noteAlign.setAttribute('vertical','center');noteAlign.removeAttribute('textRotation');const noteStyle=styles.children.length;styles.append(noteClone);styles.setAttribute('count',String(styles.children.length));
  for(const entry of archive){
   if(entry.name==='xl/styles.xml'){result.push(updateEntry(entry,new XMLSerializer().serializeToString(styleDoc)));continue;}
   const edits=changes[entry.name];if(!edits){result.push(entry);continue;}
-  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null,nameStyles)));
+  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null,nameStyles,noteStyle)));
  }
  return packageZip(await keepOnlyActivitySheets(result,kind,book?.only||null,book?Math.max(24,page.length+4):45));
 }

@@ -1,8 +1,8 @@
-import {icon} from './icons.js?v=1.9.9';
-// SchoolHub v1.9.9 — official-template activity book exports; all photographs stay on the device.
-import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.9';
-import {createPhotoDocx,detectImageFormat} from './photo-report.js?v=1.9.9';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.9';
+import {icon} from './icons.js?v=1.10.0';
+// SchoolHub v1.10.0 — official-template activity book exports; all photographs stay on the device.
+import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.10.0';
+import {createPhotoDocx,detectImageFormat} from './photo-report.js?v=1.10.0';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.10.0';
 const enc=new TextEncoder(),dec=new TextDecoder();
 export const activityLabels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -169,4 +169,4 @@ export function bookWarnings(data,d,imageCount){const warnings=[];
 }
 async function blankPhoto(){const c=document.createElement('canvas');c.width=1200;c.height=900;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้าภาพเปล่าไม่ได้')),'image/jpeg',.92));}
 export async function photoDoc(data,d,imageBlob){if(!imageBlob)imageBlob=await blankPhoto();const result=await createPhotoDocx({kind:data.kind==='scout'?'scout':data.kind,imageBlob,activity:d.photoActivity||d.activity||data.label,date:d.photoDate,place:d.place,details:d.photoDetails,advisor1:d.advisor1,advisor2:d.advisor2});return result.blob;}
-export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.9\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
+export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.10.0\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}

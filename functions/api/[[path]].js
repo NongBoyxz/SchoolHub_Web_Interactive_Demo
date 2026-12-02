@@ -127,21 +127,21 @@ async function setup(db,request,env) {
 async function getDashboard(db,user) {
   if(isAdmin(user)) {
     const [students,clubs,rooms,teachers]=await db.batch([
-      db.prepare("SELECT COUNT(*) AS n FROM students WHERE status='active' AND NOT EXISTS (SELECT 1 FROM student_archives a WHERE a.student_id=students.id)"),
+      db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN club_id IS NULL THEN 1 ELSE 0 END),0) AS unassigned FROM students WHERE status='active' AND NOT EXISTS (SELECT 1 FROM student_archives a WHERE a.student_id=students.id)"),
       db.prepare('SELECT COUNT(*) AS n FROM clubs WHERE active=1'),
       db.prepare('SELECT COUNT(*) AS n FROM rooms WHERE year=(SELECT label FROM academic_years WHERE is_current=1 LIMIT 1)'),
       db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='teacher' AND active=1")
     ]);
-    return {students:students.results[0].n,clubs:clubs.results[0].n,rooms:rooms.results[0].n,teachers:teachers.results[0].n};
+    return {students:students.results[0].n,unassigned_clubs:students.results[0].unassigned,clubs:clubs.results[0].n,rooms:rooms.results[0].n,teachers:teachers.results[0].n};
   }
   const [st,cl,rm]=await db.batch([
-    db.prepare(`SELECT COUNT(DISTINCT s.id) AS n FROM students s WHERE s.status='active' AND NOT EXISTS (SELECT 1 FROM student_archives a WHERE a.student_id=s.id)
+    db.prepare(`SELECT COUNT(DISTINCT s.id) AS n, COALESCE(SUM(CASE WHEN s.club_id IS NULL THEN 1 ELSE 0 END),0) AS unassigned FROM students s WHERE s.status='active' AND NOT EXISTS (SELECT 1 FROM student_archives a WHERE a.student_id=s.id)
       AND (s.room_id IN (SELECT room_id FROM teacher_rooms WHERE user_id=?) OR
       s.club_id IN (SELECT club_id FROM teacher_clubs WHERE user_id=?))`).bind(user.id,user.id),
     db.prepare('SELECT COUNT(*) AS n FROM teacher_clubs WHERE user_id=?').bind(user.id),
     db.prepare('SELECT COUNT(*) AS n FROM teacher_rooms WHERE user_id=?').bind(user.id)
   ]);
-  return {students:st.results[0].n,clubs:cl.results[0].n,rooms:rm.results[0].n,teachers:null};
+  return {students:st.results[0].n,unassigned_clubs:st.results[0].unassigned,clubs:cl.results[0].n,rooms:rm.results[0].n,teachers:null};
 }
 async function listStudents(db,user,url) {
   const q=cleanString(url.searchParams.get('q'),100),roomId=cleanString(url.searchParams.get('room_id'),80);
@@ -150,7 +150,8 @@ async function listStudents(db,user,url) {
   if(!isAdmin(user)) {where.push(`(s.room_id IN(SELECT room_id FROM teacher_rooms WHERE user_id=?) OR s.club_id IN(SELECT club_id FROM teacher_clubs WHERE user_id=?))`); args.push(user.id,user.id);}
   if(q){where.push(`(s.student_no LIKE ? OR s.first_name LIKE ? OR s.last_name LIKE ? OR (s.prefix||' '||s.first_name||' '||s.last_name) LIKE ?)`); args.push(`%${q}%`,`%${q}%`,`%${q}%`,`%${q}%`);}
   if(roomId){where.push('s.room_id=?'); args.push(roomId);}
-  if(clubId){where.push('s.club_id=?'); args.push(clubId);}
+  if(url.searchParams.get('unassigned')==='1'){where.push('s.club_id IS NULL');}
+  else if(clubId){where.push('s.club_id=?'); args.push(clubId);}
   const stmt=db.prepare(`SELECT s.id,s.student_no,s.roll_no,s.prefix,s.first_name,s.last_name,s.room_id,s.club_id,s.status,s.version,
      r.grade,r.room_no,r.year,c.name AS club_name,
      (CASE WHEN ?=1 OR s.room_id IN (SELECT room_id FROM teacher_rooms WHERE user_id=?) THEN 1 ELSE 0 END) AS can_edit_personal
@@ -1180,9 +1181,45 @@ async function calendarSave(db,user,request){access(user,'admin','super_admin');
  try{await db.batch(statements);}catch(e){if(/CHECK constraint failed/i.test(String(e)))throw error('ปฏิทินถูกแก้ไขแล้ว กรุณาโหลดใหม่',409,'STALE');throw e;}return {ok:true,version:v+1};}
 async function bookTarget(db,user,kind,id){if(!bookKinds.includes(kind))throw error('ประเภทกิจกรรมไม่ถูกต้อง');return kind==='club'?activityTarget(db,user,'club',id):kind==='scout'?scoutRoom(db,user,id):communityRoom(db,user,id);}
 function bookDetails(p,kind,label){const d=p.details||{},military=isMilitaryClub(kind,label);const militaryYears=military?Object.fromEntries(Object.entries(d.militaryYears||{}).filter(([key,value])=>/^[a-zA-Z0-9_-]{1,80}$/.test(key)&&[1,2,3].includes(Number(value))).slice(0,2000).map(([key,value])=>[key,Number(value)])):{};return {militaryYears,activity:cleanString(d.activity,90),advisor1:cleanString(d.advisor1,80),advisor2:cleanString(d.advisor2,80),advisorSign:cleanString(d.advisorSign,80),activityHead:cleanString(d.activityHead,80),assessmentHead:cleanString(d.assessmentHead,80),deputyDirector:cleanString(d.deputyDirector??'นางสาวอภิญญา ยอดนิล',80),director:cleanString(d.director??'นายเกษม รัตนพรหม',80),place:cleanString(d.place,90),objectives:cleanString(d.objectives,300),grouping:military?'cohort':'all',cohortLabels:Array.from({length:6},(_,i)=>cleanString(d.cohortLabels?.[i],30)),schedule:Array.from({length:20},(_,i)=>({task:cleanString(d.schedule?.[i]?.task,180),note:cleanString(d.schedule?.[i]?.note,100)})),photoDate:cleanString(d.photoDate,35),photoActivity:cleanString(d.photoActivity,90),photoDetails:cleanString(d.photoDetails,240)};}
-async function bookSave(db,user,request){const p=await body(request),kind=required(p.kind,'กิจกรรม',20),id=required(p.id,'กลุ่ม',80),{year,term}=schoolPeriod(p);const target=await bookTarget(db,user,kind,id);if(target.year!==year)throw error('ปีไม่ตรงกับกิจกรรม');const v=Number(p.version);if(!Number.isInteger(v)||v<0)throw error('เวอร์ชันไม่ถูกต้อง');const details=bookDetails(p,kind,target.name),now=sqlNow(),stmts=[checkGuard(db,'COALESCE((SELECT version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?),0)=?',[kind,id,year,term,v])];
+// Assessment notes are scoped to the existing activity book (kind, target, year, term).
+export function normalizeAssessmentNotes(input){
+ const out=Object.create(null);if(!input||typeof input!=='object'||Array.isArray(input))return out;
+ for(const [key,value] of Object.entries(input)){
+  if(!/^[a-zA-Z0-9_-]{1,80}$/.test(key)||['__proto__','constructor','prototype'].includes(key)||!value||typeof value!=='object')continue;
+  const note=cleanString(value.note,100),otherFail=value.otherFail===true;
+  if(note)out[key]={note,otherFail};
+ }
+ return out;
+}
+export function applyAssessmentNote(student,entry,kind){
+ const automatic=student.result, note=entry?.note||'', otherFail=entry?.otherFail===true&&Boolean(note);
+ const result=automatic==='ผ'&&otherFail?'มผ':automatic;
+ const reason=[kind==='club'&&!student.club_id?'ยังไม่มีชุมนุม':automatic==='มผ'?'เวลาเรียนไม่ครบ 16/20 ครั้ง':automatic==='รอประเมิน'?'ข้อมูลเวลาเรียนยังไม่ครบ':otherFail?'ไม่ผ่านเกณฑ์อื่น': 'เวลาเรียนครบตามเกณฑ์'];
+ if(otherFail&&automatic==='มผ')reason.push('ไม่ผ่านเกณฑ์อื่นด้วย');
+ if(otherFail&&automatic==='รอประเมิน')reason.push('บันทึกไม่ผ่านเกณฑ์อื่น (รอสรุปผล)');
+ return {...student,automatic_result:automatic,result,assessment_note:note,assessment_other_fail:otherFail,assessment_reason:reason.join(' • ')};
+}
+async function bookSave(db,user,request){const p=await body(request),kind=required(p.kind,'กิจกรรม',20),id=required(p.id,'กลุ่ม',80),{year,term}=schoolPeriod(p);const target=await bookTarget(db,user,kind,id);if(target.year!==year)throw error('ปีไม่ตรงกับกิจกรรม');const v=Number(p.version);if(!Number.isInteger(v)||v<0)throw error('เวอร์ชันไม่ถูกต้อง');const details=bookDetails(p,kind,target.name);
+ const previous=await db.prepare('SELECT details FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?').bind(kind,id,year,term).first();
+ const oldNotes=normalizeAssessmentNotes(previous?JSON.parse(previous.details).assessmentNotes:null);
+ // Older clients do not send this property: preserve previously recorded reasons.
+ const submitted=p.details?.assessmentNotes;
+ const notes=submitted===undefined?oldNotes:normalizeAssessmentNotes(submitted);
+ const changed=[...new Set([...Object.keys(oldNotes),...Object.keys(notes)])].filter(key=>JSON.stringify(oldNotes[key])!==JSON.stringify(notes[key]));
+ if(submitted!==undefined){
+  if(!submitted||typeof submitted!=='object'||Array.isArray(submitted))throw error('หมายเหตุไม่ถูกต้อง');
+  if(Object.values(submitted).some(n=>n?.otherFail===true&&!cleanString(n.note,100)))throw error('กรุณาระบุเหตุผลที่ไม่ผ่านเกณฑ์อื่น');
+  if(changed.length){
+   const filter=kind==='club'?'s.club_id=?':'s.room_id=?';
+   const roster=(await db.prepare(`SELECT s.id FROM students s JOIN rooms r ON r.id=s.room_id WHERE ${filter} AND r.year=? AND s.status='active' AND NOT EXISTS(SELECT 1 FROM student_archives a WHERE a.student_id=s.id)`).bind(id,year).all()).results;
+   const allowed=new Set(roster.map(r=>r.id));
+   if(changed.some(key=>!allowed.has(key)))throw error('รายชื่อนักเรียนเปลี่ยนแล้ว กรุณาโหลดใหม่',409,'STALE');
+  }
+ }
+ details.assessmentNotes=notes;
+ const now=sqlNow(),stmts=[checkGuard(db,'COALESCE((SELECT version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?),0)=?',[kind,id,year,term,v])];
  if(!isAdmin(user))stmts.push(checkGuard(db,kind==='club'?'EXISTS(SELECT 1 FROM teacher_clubs x JOIN users u ON u.id=x.user_id WHERE x.user_id=? AND x.club_id=? AND u.active=1)':'EXISTS(SELECT 1 FROM teacher_rooms x JOIN users u ON u.id=x.user_id WHERE x.user_id=? AND x.room_id=? AND u.active=1)',[user.id,id]));
- stmts.push(db.prepare(`INSERT INTO activity_books(kind,target_id,year,term,details,version,updated_by,updated_at) VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(kind,target_id,year,term) DO UPDATE SET details=excluded.details,version=activity_books.version+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`).bind(kind,id,year,term,JSON.stringify(details),user.id,now),db.prepare('INSERT INTO audit_log(actor_id,action,entity_type,entity_id,details,at) VALUES(?,?,?,?,?,?)').bind(user.id,'activity_book_save','activity_books',kind+':'+id+':'+term,JSON.stringify({year,term}),now),db.prepare('DELETE FROM excel_import_guard'));
+ stmts.push(db.prepare(`INSERT INTO activity_books(kind,target_id,year,term,details,version,updated_by,updated_at) VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(kind,target_id,year,term) DO UPDATE SET details=excluded.details,version=activity_books.version+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`).bind(kind,id,year,term,JSON.stringify(details),user.id,now),db.prepare('INSERT INTO audit_log(actor_id,action,entity_type,entity_id,details,at) VALUES(?,?,?,?,?,?)').bind(user.id,'activity_book_save','activity_books',kind+':'+id+':'+term,JSON.stringify({year,term,assessmentChanges:changed.length}),now),db.prepare('DELETE FROM excel_import_guard'));
  try{await db.batch(stmts);}catch(e){if(/CHECK constraint failed/i.test(String(e)))throw error('ข้อมูลหรือสิทธิ์เปลี่ยน กรุณาโหลดใหม่',409,'STALE');throw e;}return {ok:true,version:v+1};}
 // Pure computation shared by reports and overview: no final failure on incomplete data.
 export function assessWeeks(weeks,marks,today){let attended=0,recorded=0;const statuses=weeks.map(w=>{if(w.date>today)return null;const raw=marks.get(w.date);const status=autoKinds.includes(w.type)?'มา':raw?.size===1?[...raw][0]:null;if(status){recorded++;if(status==='มา'||status==='สาย')attended++;}return status;});return {attended,recorded,statuses,result:weeks.length===20&&recorded===20?(attended>=16?'ผ':'มผ'):'รอประเมิน'};}
@@ -1195,9 +1232,11 @@ async function assessmentData(db,user,kind,year,term,id=null){if(!bookKinds.incl
  const today=bangkokToday(),students=roster.map(s=>({...s,...assessWeeks(cal.weeks,byStudent.get(s.id)||new Map(),today)}));
  // Unassigned club students must never pass on holiday credits alone.
  if(kind==='club')for(const s of students)if(!s.club_id)s.result='รอประเมิน';
- return {calendar:cal,students};}
-async function bookGet(db,user,url){const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),id=required(url.searchParams.get('id'),'กลุ่ม',80),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams)),target=await bookTarget(db,user,kind,id);const report=await assessmentData(db,user,kind,year,term,id);const row=await db.prepare('SELECT details,version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?').bind(kind,id,year,term).first();return {...report,kind,id,year,term,label:kind==='club'?target.name:`ม.${target.grade}/${target.room_no}`,version:row?.version||0,details:bookDetails({details:row?JSON.parse(row.details):{}},kind,target.name)};}
-async function assessmentOverview(db,user,url){access(user,'admin','super_admin');const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams));const data=await assessmentData(db,user,kind,year,term);const rooms=(await db.prepare(`SELECT id,grade,room_no FROM rooms WHERE year=? ${kind==='scout'?'AND grade BETWEEN 1 AND 3':''} ORDER BY grade,room_no`).bind(year).all()).results;return {configured:data.calendar.weeks.length===20,items:rooms.map(r=>{const a=data.students.filter(s=>s.room_id===r.id);return {...r,total:a.length,passed:a.filter(s=>s.result==='ผ').length,failed:a.filter(s=>s.result==='มผ').length,pending:a.filter(s=>s.result==='รอประเมิน').length};})};}
+ const books=(await db.prepare(`SELECT target_id,details FROM activity_books WHERE kind=? AND year=? AND term=?${id?' AND target_id=?':''}`).bind(kind,year,term,...(id?[id]:[])).all()).results;
+ const notesByTarget=new Map(books.map(b=>[b.target_id,normalizeAssessmentNotes(JSON.parse(b.details).assessmentNotes)]));
+ return {calendar:cal,students:students.map(s=>applyAssessmentNote(s,notesByTarget.get(kind==='club'?s.club_id:s.room_id)?.[s.id],kind))};}
+async function bookGet(db,user,url){const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),id=required(url.searchParams.get('id'),'กลุ่ม',80),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams)),target=await bookTarget(db,user,kind,id);const report=await assessmentData(db,user,kind,year,term,id);const row=await db.prepare('SELECT details,version FROM activity_books WHERE kind=? AND target_id=? AND year=? AND term=?').bind(kind,id,year,term).first();const saved=row?JSON.parse(row.details):{},assessmentNotes=normalizeAssessmentNotes(saved.assessmentNotes);return {...report,students:report.students.map(s=>applyAssessmentNote({...s,result:s.automatic_result},assessmentNotes[s.id],kind)),kind,id,year,term,label:kind==='club'?target.name:`ม.${target.grade}/${target.room_no}`,version:row?.version||0,details:{...bookDetails({details:saved},kind,target.name),assessmentNotes}};}
+async function assessmentOverview(db,user,url){access(user,'admin','super_admin');const kind=required(url.searchParams.get('kind'),'กิจกรรม',20),{year,term}=schoolPeriod(Object.fromEntries(url.searchParams));const data=await assessmentData(db,user,kind,year,term);const rooms=(await db.prepare(`SELECT id,grade,room_no FROM rooms WHERE year=? ${kind==='scout'?'AND grade BETWEEN 1 AND 3':''} ORDER BY grade,room_no`).bind(year).all()).results;const roomId=url.searchParams.get('room_id');if(roomId&&!rooms.some(r=>r.id===roomId))throw error('ไม่พบห้องเรียนในปีที่เลือก',404);return {configured:data.calendar.weeks.length===20,students:roomId?data.students.filter(s=>s.room_id===roomId).map(s=>({id:s.id,student_no:s.student_no,prefix:s.prefix,first_name:s.first_name,last_name:s.last_name,club_id:s.club_id,attended:s.attended,recorded:s.recorded,result:s.result,assessment_reason:s.assessment_reason,assessment_note:s.assessment_note})):undefined,items:rooms.map(r=>{const a=data.students.filter(s=>s.room_id===r.id);return {...r,total:a.length,passed:a.filter(s=>s.result==='ผ').length,failed:a.filter(s=>s.result==='มผ').length,pending:a.filter(s=>s.result==='รอประเมิน').length};})};}
 export async function onRequest({request,env}) {
   const url=new URL(request.url), route=url.pathname.replace(/^\/api\/?/,'').replace(/\/+$/,'');
   try {
@@ -1210,7 +1249,7 @@ export async function onRequest({request,env}) {
       if(origin && origin!==url.origin) throw error('Cross-site request blocked',403,'ORIGIN');
       if(request.headers.get('sec-fetch-site')==='cross-site') throw error('Cross-site request blocked',403,'ORIGIN');
     }
-    if(route==='status') { requireMethod(request.method,'GET'); const first=await db.prepare('SELECT 1 AS ok FROM users LIMIT 1').first(); return json({ready:true,setup_required:!first,version:'1.9.9'}); }
+    if(route==='status') { requireMethod(request.method,'GET'); const first=await db.prepare('SELECT 1 AS ok FROM users LIMIT 1').first(); return json({ready:true,setup_required:!first,version:'1.10.0'}); }
     if(route==='setup') {requireMethod(request.method,'POST');return await setup(db,request,env);}
     if(route==='auth/login') {requireMethod(request.method,'POST');return await login(db,request);}
     if(route==='auth/logout') {requireMethod(request.method,'POST');const token=cookieToken(request);if(token)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha256(token)).run();return json({ok:true},200,{'Set-Cookie':cookie('',0)});}

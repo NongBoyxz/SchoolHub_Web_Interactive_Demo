@@ -91,7 +91,7 @@
 }
 @media (prefers-reduced-motion:reduce) {.app-layout .sidebar {transition:none!important;}}
 
-/* v1.9.9: scoped collage editor, independent of the original form styles. */
+/* v1.10.0: scoped collage editor, independent of the original form styles. */
 #book-collage.collage-editor {display:grid;gap:12px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;}
 #book-collage [hidden] {display:none!important;}
 #book-collage .collage-drop {border:2px dashed #9db9c9;border-radius:12px;padding:16px;text-align:center;background:#f6fafc;display:grid;gap:8px;justify-items:center;}
@@ -127,7 +127,7 @@
  #book-collage .collage-adjust button {font-size:20px;}
 }
 
-/* v1.9.9: custom line icons; neutral gray on light surfaces and off-white on dark surfaces. */
+/* v1.10.0: custom line icons; neutral gray on light surfaces and off-white on dark surfaces. */
 .sh-icon {display:inline-block;width:1.2em;height:1.2em;min-width:1.2em;flex:0 0 auto;vertical-align:-.22em;color:#69747e;pointer-events:none;}
 .sidebar .sh-icon,.btn.primary .sh-icon,.nav-btn.active .sh-icon {color:#e8edf1;}
 .sidebar .nav-icon {display:inline-flex;align-items:center;justify-content:center;width:21px;flex:0 0 21px;}
@@ -143,3 +143,8 @@
 #book-collage .collage-add {gap:6px;}
 #book-collage .collage-remove .sh-icon {color:#69747e;}
 @media(max-width:700px){#book-collage .collage-actions .btn {gap:4px;padding-inline:6px;}#book-collage .collage-actions .sh-icon{width:16px;height:16px;min-width:16px;}}
+
+/* v1.10: membership summary */
+.club-progress{width:100%;height:12px;accent-color:#28799d;display:block;}
+[data-ov-room]{white-space:nowrap;}
+#book-form textarea[name^="assessmentNote:"]{min-width:150px;min-height:48px;resize:vertical;}
