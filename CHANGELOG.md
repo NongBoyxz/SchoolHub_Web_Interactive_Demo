@@ -1,3 +1,8 @@
+## 1.10.2 — Assessment dialog layout fix
+
+- Isolate the assessment detail dialog in Shadow DOM to avoid global dialog CSS collisions.
+- Give the panel explicit viewport-based height and a scrollable body; retain loading, filters and retry.
+
 ## 1.10.1 — Assessment detail dialog
 - เปลี่ยนดูเหตุผลเป็นดูรายละเอียด เปิดหน้าต่างทันที ไม่ต้องเลื่อนท้ายตาราง
 - แสดงทุกสถานะเป็นค่าเริ่มต้น ค้นหาชื่อ/เลขประจำตัวและกรองผล พร้อมสถานะโหลด ลองใหม่ และยกเลิกคำขอเมื่อปิด

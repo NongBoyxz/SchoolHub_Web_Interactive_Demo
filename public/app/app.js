@@ -1,11 +1,11 @@
-import {openAssessmentDetails,closeAssessmentDetails} from './assessment-details.js?v=1.10.1';
+import {openAssessmentDetails,closeAssessmentDetails} from './assessment-details.js?v=1.10.2';
 import {icon} from './icons.js?v=1.10.0';
 import {isMilitaryClub,militaryYear} from './assessment-policy.js?v=1.10.0';
 import {activityLabels,downloadFile,coverDoc,mountCollage,photoDoc,exportBook,bookWarnings} from './activity-book.js?v=1.10.0';
 import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.10.0';
 import {buildActivityForms} from './form-xlsx.js?v=1.10.0';
 import {mountPhotoReport} from './photo-report.js?v=1.10.0';
-// SchoolHub Live v1.10.1 — role-scoped teacher Excel import; no student data in static assets.
+// SchoolHub Live v1.10.2 — role-scoped teacher Excel import; no student data in static assets.
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toastElement=document.querySelector('#toast');
 const state={user:null,tab:'dashboard',students:[],clubs:[],rooms:[],users:[],teacher_rooms:[],teacher_clubs:[],dashboard:null,roomBreakdown:[],formOptions:null,studentTotal:0,audit:[],removalHistory:{items:[],total:0,page:1,page_size:50},removalHistoryPage:1,archived:[],importHistory:[],importDraft:null,clubImportDraft:null,clubImportHistory:[],allowedClubs:[],community:{room_id:'',date:'',term:1,items:[],dates:[]},attendance:{scout:{room_id:'',date:'',term:1},room:{id:'',date:'',term:1},club:{id:'',date:'',term:1}},page:1,query:'',roomFilter:'',clubFilter:'',busy:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -93,12 +93,12 @@ function shell(content){
  Object.assign(tabs,{'calendar':['calendar','ปฏิทินกลาง 20 สัปดาห์'],'attendance-scout':['attendance','เช็กชื่อลูกเสือ']});
  for(const kind of Object.keys(activityLabels))for(const [page,ico,label] of [['cover','document','1. หน้าปกกิจกรรม'],['schedule','calendar','2. ตารางจัดกิจกรรม'],['assessment','clipboard','3. แบบประเมิน'],['photos','photo','4. ภาพประกอบ'],['export','download','ส่งออกเอกสารทั้งเล่ม']])tabs[`book-${kind}-${page}`]=[ico,label];
  const nav=navItem('dashboard','dashboard','ภาพรวม')+groups.map(group=>`<details class="nav-group" ${group.keys.includes(state.tab)?'open':''}><summary><span class="nav-summary-label">${icon(group.ico)}<span>${esc(group.label)}</span></span></summary><div class="nav-children">${group.keys.map(key=>navItem(key,...tabs[key])).join('')}</div></details>`).join('');
- root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.10.1</small></span></div></div>
+ root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.10.2</small></span></div></div>
  <nav class="nav" aria-label="เมนูหลัก">${nav}</nav>
  <div class="sidebar-foot"><strong>${esc(state.user.display_name)}</strong><p class="sub">${esc(currentRole())}</p><button id="change-password">เปลี่ยนรหัสผ่าน</button><button id="logout">ออกจากระบบ</button></div></aside>
  <button class="nav-backdrop" id="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
  <div class="main"><header class="topbar"><div class="row"><button id="menu-toggle" class="btn mobile-header" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button><div><h1>${schoolName} <span class="muted mini">/ SchoolHub</span></h1><p class="sub">ปีการศึกษา 2569</p></div></div><div class="user-block"><button id="quick-attendance" class="btn" type="button">${icon('check')} เช็กชื่อ</button><span class="role-pill">${esc(currentRole())}</span><div class="avatar">${esc(state.user.display_name.charAt(0))}</div></div></header>
- <main class="page">${content}<p class="footer-note">SchoolHub v1.10.1 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
+ <main class="page">${content}<p class="footer-note">SchoolHub v1.10.2 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
  document.body.classList.remove('schoolhub-menu-open');
  const menu=root.querySelector('#menu-toggle'),sidebar=root.querySelector('#sidebar'),backdrop=root.querySelector('#nav-backdrop');
  function setMenu(open,focus=false){sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('schoolhub-menu-open',open);if(focus)menu.focus();}
