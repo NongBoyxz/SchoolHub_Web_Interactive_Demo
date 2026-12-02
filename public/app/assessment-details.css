@@ -1,2 +1,36 @@
-/* Panel styles are isolated in assessment-details-style.js. */
-body.assessment-detail-open{overflow:hidden!important}
+/* In-page detail view. No fixed positioning, overlay or dialog dependency. */
+#assessment-detail-panel{display:block;position:static;width:100%;min-width:0;height:auto;min-height:240px;max-height:none;overflow:visible;box-sizing:border-box;background:#fff;border:1px solid #d7e1e8;border-radius:12px;color:#213a49;scroll-margin-top:100px;font-family:inherit;line-height:1.5}
+#assessment-detail-panel *,#assessment-detail-panel *::before,#assessment-detail-panel *::after{box-sizing:border-box}
+#assessment-detail-panel button,#assessment-detail-panel input,#assessment-detail-panel select{font-family:inherit}
+#assessment-detail-panel .ad-close{padding:8px 12px;white-space:normal}
+#assessment-detail-panel .btn{padding:8px 15px;border:1px solid #ccdce5;border-radius:8px;background:#f2f6f8;color:#213a49;cursor:pointer;min-height:44px}
+
+
+
+#assessment-detail-panel .ad-frame{display:flex;flex-direction:column;height:auto;min-height:0;overflow:visible}
+#assessment-detail-panel .ad-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px;border-bottom:1px solid #dce5eb;flex:none;background:#fff}
+#assessment-detail-panel h2{font-size:20px;line-height:1.45;margin:0;color:#153d55;overflow-wrap:anywhere}
+#assessment-detail-panel .ad-muted{font-size:13px;color:#576e7b;margin:5px 0;line-height:1.5}
+#assessment-detail-panel .ad-close{min-width:54px;min-height:44px;border:1px solid #ccdce5;border-radius:8px;background:#f2f6f8;color:#213a49;cursor:pointer;font:inherit;flex:none}
+#assessment-detail-panel .ad-body{padding:18px 22px;overflow:visible;min-height:0;flex:none}
+#assessment-detail-panel .ad-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
+#assessment-detail-panel .ad-stat{padding:12px;border:1px solid #dce5eb;border-radius:10px;background:#f5f8fa;display:grid;gap:5px}
+#assessment-detail-panel .ad-stat strong{font-size:24px;color:#174961}
+#assessment-detail-panel .ad-stat span{font-size:13px}
+#assessment-detail-panel .ad-filters{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}
+#assessment-detail-panel .ad-field{display:grid;gap:5px;font-size:13px;min-width:0}
+#assessment-detail-panel .ad-field input,#assessment-detail-panel .ad-field select{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #ccdce5;border-radius:8px;padding:8px;font-size:16px;color:#213a49;background:#fff}
+#assessment-detail-panel .ad-warning,#assessment-detail-panel .ad-message,#assessment-detail-panel .ad-empty{padding:12px;border-radius:8px;background:#f5f8fa;line-height:1.6;overflow-wrap:anywhere}
+#assessment-detail-panel .ad-warning{background:#fff6e4;color:#74501b;margin:0 0 14px}
+#assessment-detail-panel .ad-results{overflow-x:auto}
+#assessment-detail-panel .ad-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:14px}
+#assessment-detail-panel .ad-table th,#assessment-detail-panel .ad-table td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #e0e8ed;overflow-wrap:anywhere}
+#assessment-detail-panel .ad-table th{background:#f0f5f8;white-space:nowrap;font-size:13px}
+#assessment-detail-panel .ad-badge{display:inline-block;border-radius:6px;padding:4px 7px;background:#edf1f5;color:#405568;white-space:nowrap}
+#assessment-detail-panel .ad-badge[data-result="ผ"]{background:#e5f4ed;color:#21654c}
+#assessment-detail-panel .ad-badge[data-result="มผ"]{background:#fff0dc;color:#875314}
+#assessment-detail-panel .ad-note{margin:5px 0 0;color:#4d626e;white-space:pre-wrap;overflow-wrap:anywhere}
+#assessment-detail-panel button:focus-visible,#assessment-detail-panel input:focus-visible,#assessment-detail-panel select:focus-visible{outline:2px solid #237ba1;outline-offset:2px}
+@media(max-width:760px){#assessment-detail-panel .ad-frame{height:auto;max-height:none}#assessment-detail-panel .ad-header,#assessment-detail-panel .ad-body{padding:12px}#assessment-detail-panel h2{font-size:17px}#assessment-detail-panel .ad-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#assessment-detail-panel .ad-stat{padding:8px}#assessment-detail-panel .ad-filters{grid-template-columns:1fr;gap:8px}#assessment-detail-panel .ad-table,#assessment-detail-panel .ad-table tbody{display:block;width:100%}#assessment-detail-panel .ad-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#assessment-detail-panel .ad-table tr{display:block;margin-bottom:10px;border:1px solid #dce5eb;border-radius:10px;padding:8px}#assessment-detail-panel .ad-table td{display:grid;grid-template-columns:minmax(88px,34%) minmax(0,1fr);gap:8px;padding:6px;border:0;align-items:start}#assessment-detail-panel .ad-table td::before{content:attr(data-label);color:#576e7b;font-size:12px}#assessment-detail-panel .ad-note{grid-column:2;margin:0}#assessment-detail-panel .ad-badge{justify-self:start}}
+
+@media(max-width:480px){#assessment-detail-panel .ad-header{flex-direction:column;align-items:stretch}#assessment-detail-panel .ad-close{align-self:flex-start}#assessment-detail-panel .ad-stat strong{font-size:21px}}

@@ -1,4 +1,3 @@
-import {assessmentDetailStyles} from './assessment-details-style.js?v=1.10.2';
 // Read-only, room-scoped assessment details. All data comes from the existing admin API.
 const statuses=[['all','ทั้งหมด'],['ผ','ผ่าน'],['มผ','ไม่ผ่าน'],['รอประเมิน','รอประเมิน']];
 const text=v=>String(v??'');
@@ -12,22 +11,22 @@ export function assessmentCounts(students){return {all:students.length,'ผ':stu
 let active=null;
 export function closeAssessmentDetails(){active?.close();}
 function el(tag,cls='',value=''){const e=document.createElement(tag);if(cls)e.className=cls;if(value)e.textContent=value;return e;}
-export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger}){
+export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger,mount}){
  closeAssessmentDetails();
  const p=new URLSearchParams(params);p.set('room_id',String(room.id));
- const host=el('schoolhub-assessment-overlay');const shadow=host.attachShadow({mode:'open'});const styles=el('style');styles.textContent=assessmentDetailStyles;shadow.append(styles);
- const dialog=el('dialog','assessment-detail-dialog');dialog.id='assessment-detail-dialog';dialog.setAttribute('aria-labelledby','assessment-detail-heading');
- const frame=el('div','ad-frame'),header=el('header','ad-header'),heading=el('div'),title=el('h2','','รายละเอียดผลประเมิน — ม.'+room.grade+'/'+room.room_no);title.id='assessment-detail-heading';
+ if(!mount?.isConnected)throw Error('ไม่พบพื้นที่แสดงรายละเอียด');
+ // Use the normal document flow: no dialog, overlay, shadow root or inline style.
+ const previous=document.createDocumentFragment();
+ const panel=el('section','assessment-detail-panel');panel.id='assessment-detail-panel';panel.setAttribute('aria-labelledby','assessment-detail-heading');
+ const frame=el('div','ad-frame'),header=el('header','ad-header'),heading=el('div'),title=el('h2','','รายละเอียดผลประเมิน — ม.'+room.grade+'/'+room.room_no);title.id='assessment-detail-heading';title.tabIndex=-1;
  heading.append(title,el('p','ad-muted',`${activityLabel} · ปีการศึกษา ${p.get('year')} · ภาคเรียน ${p.get('term')}`));
- const closeButton=el('button','ad-close','ปิด');closeButton.type='button';closeButton.setAttribute('aria-label','ปิดรายละเอียดผลประเมิน');header.append(heading,closeButton);
- const body=el('div','ad-body'),message=el('div','ad-message','กำลังโหลดรายละเอียด…');message.setAttribute('role','status');message.setAttribute('aria-live','polite');body.append(message);frame.append(header,body);dialog.append(frame);shadow.append(dialog);document.body.append(host);
+ const closeButton=el('button','ad-close','กลับไปยังรายชื่อห้อง');closeButton.type='button';header.append(heading,closeButton);
+ const body=el('div','ad-body'),message=el('div','ad-message','กำลังโหลดรายละเอียด…');message.setAttribute('role','status');message.setAttribute('aria-live','polite');body.append(message);frame.append(header,body);panel.append(frame);
+ while(mount.firstChild)previous.append(mount.firstChild);mount.append(panel);
  let controller=null,timer=null,closed=false,request=0;
- const handle={close(){if(closed)return;closed=true;request++;controller?.abort();clearTimeout(timer);if(dialog.open&&typeof dialog.close==='function')dialog.close();host.remove();if(active===handle){active=null;document.body.classList.remove('assessment-detail-open');}if(trigger?.isConnected)trigger.focus({preventScroll:true});}};
- active=handle;closeButton.onclick=()=>handle.close();dialog.addEventListener('cancel',e=>{e.preventDefault();handle.close();});dialog.addEventListener('close',()=>handle.close());
- document.body.classList.add('assessment-detail-open');
- try{dialog.showModal();}catch{dialog.setAttribute('open','');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.classList.add('ad-fallback');}
- dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();handle.close();}if(e.key==='Tab'&&dialog.classList.contains('ad-fallback')){const nodes=[...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')];const current=shadow.activeElement;if(e.shiftKey&&current===nodes[0]){e.preventDefault();nodes.at(-1)?.focus();}else if(!e.shiftKey&&current===nodes.at(-1)){e.preventDefault();nodes[0]?.focus();}}});
- closeButton.focus();
+ const handle={close(){if(closed)return;closed=true;request++;controller?.abort();clearTimeout(timer);if(panel.parentNode===mount)mount.replaceChildren(previous);if(active===handle)active=null;if(trigger?.isConnected){trigger.focus({preventScroll:true});trigger.scrollIntoView({block:'nearest'});}}};
+ active=handle;closeButton.onclick=()=>handle.close();
+ title.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});
  function render(report){
   const students=report.students;if(!Array.isArray(students))throw Error('ระบบไม่ได้ส่งรายชื่อนักเรียนกลับมา');
   const counts=assessmentCounts(students);body.replaceChildren();
@@ -43,7 +42,7 @@ export function openAssessmentDetails({room,params,activityLabel,load,clubName,t
   }search.oninput=draw;select.onchange=draw;draw();
  }
  async function fetchDetails(){const id=++request;controller?.abort();controller=new AbortController();const signal=controller.signal;body.replaceChildren(message);message.textContent='กำลังโหลดรายละเอียด…';message.setAttribute('role','status');let timeout=false;timer=setTimeout(()=>{timeout=true;controller.abort();},20000);
-  try{const report=await load('assessment/overview?'+p,{signal});if(!closed&&id===request)render(report);}
+  try{const report=await load('assessment/overview?'+p,{signal});if(!closed&&id===request){render(report);panel.scrollIntoView({block:'start',behavior:'instant'});}}
   catch(e){if(closed||id!==request)return;message.replaceChildren(el('p','',`โหลดรายละเอียดไม่สำเร็จ: ${timeout?'ใช้เวลานานเกินไป กรุณาลองใหม่':e.message||'ไม่สามารถเชื่อมต่อระบบได้'}`));message.setAttribute('role','alert');const retry=el('button','btn','ลองอีกครั้ง');retry.type='button';retry.onclick=fetchDetails;message.append(retry);}
   finally{if(id===request)clearTimeout(timer);}
  }

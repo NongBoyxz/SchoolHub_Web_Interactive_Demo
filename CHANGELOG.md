@@ -1,3 +1,11 @@
+## 1.10.3 — In-page assessment details
+
+- Replace the assessment dialog with a normal in-page detail view.
+- Restore the room list with its original event handlers on back.
+- Keep filters, room-scoped API, retry, and responsive cards.
+- Use an external scoped stylesheet, without inline styles or Shadow DOM.
+- No database migration.
+
 ## 1.10.2 — Assessment dialog layout fix
 
 - Isolate the assessment detail dialog in Shadow DOM to avoid global dialog CSS collisions.
