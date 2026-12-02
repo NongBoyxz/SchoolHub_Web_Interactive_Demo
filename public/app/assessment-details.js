@@ -11,7 +11,7 @@ export function assessmentCounts(students){return {all:students.length,'ผ':stu
 let active=null;
 export function closeAssessmentDetails(){active?.close();}
 function el(tag,cls='',value=''){const e=document.createElement(tag);if(cls)e.className=cls;if(value)e.textContent=value;return e;}
-export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger,mount}){
+export function openAssessmentDetails({room,params,activityLabel,load,clubName,trigger,mount,onUserClose}){
  closeAssessmentDetails();
  const p=new URLSearchParams(params);p.set('room_id',String(room.id));
  if(!mount?.isConnected)throw Error('ไม่พบพื้นที่แสดงรายละเอียด');
@@ -25,7 +25,7 @@ export function openAssessmentDetails({room,params,activityLabel,load,clubName,t
  mount.prepend(panel);
  let controller=null,timer=null,closed=false,request=0;
  const handle={close(){if(closed)return;closed=true;request++;controller?.abort();clearTimeout(timer);if(panel.parentNode===mount)panel.remove();if(active===handle)active=null;if(trigger?.isConnected){trigger.focus({preventScroll:true});trigger.scrollIntoView({block:'nearest'});}}};
- active=handle;closeButton.onclick=()=>handle.close();
+ active=handle;closeButton.onclick=()=>{handle.close();onUserClose?.();};
  function reveal(){try{title.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'auto'});}catch{}}
  reveal();
  function render(report){

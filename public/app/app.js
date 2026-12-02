@@ -1,11 +1,12 @@
-import {openAssessmentDetails,closeAssessmentDetails} from './assessment-details.js?v=1.10.4';
+import {parseRoute,formatRoute,allowedRoute} from './router.js?v=1.10.5';
+import {openAssessmentDetails,closeAssessmentDetails} from './assessment-details.js?v=1.10.5';
 import {icon} from './icons.js?v=1.10.0';
 import {isMilitaryClub,militaryYear} from './assessment-policy.js?v=1.10.0';
 import {activityLabels,downloadFile,coverDoc,mountCollage,photoDoc,exportBook,bookWarnings} from './activity-book.js?v=1.10.0';
 import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.10.0';
 import {buildActivityForms} from './form-xlsx.js?v=1.10.0';
 import {mountPhotoReport} from './photo-report.js?v=1.10.0';
-// SchoolHub Live v1.10.4 — role-scoped teacher Excel import; no student data in static assets.
+// SchoolHub Live v1.10.5 — role-scoped teacher Excel import; no student data in static assets.
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toastElement=document.querySelector('#toast');
 const state={user:null,tab:'dashboard',students:[],clubs:[],rooms:[],users:[],teacher_rooms:[],teacher_clubs:[],dashboard:null,roomBreakdown:[],formOptions:null,studentTotal:0,audit:[],removalHistory:{items:[],total:0,page:1,page_size:50},removalHistoryPage:1,archived:[],importHistory:[],importDraft:null,clubImportDraft:null,clubImportHistory:[],allowedClubs:[],community:{room_id:'',date:'',term:1,items:[],dates:[]},attendance:{scout:{room_id:'',date:'',term:1},room:{id:'',date:'',term:1},club:{id:'',date:'',term:1}},page:1,query:'',roomFilter:'',clubFilter:'',busy:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +16,34 @@ const canClubImport=()=>allAdmin()||(state.user?.role==='teacher'&&Number(state.
 const canClubSync=()=>allAdmin()||(state.user?.role==='teacher'&&Number(state.user.can_import_club_excel)===1&&Number(state.user.can_sync_club_excel)===1);
 const canUseSync=()=>allAdmin()||(state.user?.role==='teacher'&&Number(state.user.can_import_excel)===1&&Number(state.user.can_sync_excel)===1);
 const currentRole=()=>({super_admin:'Super Admin',admin:'Admin',teacher:'Teacher'}[state.user?.role]||'');
+const overviewSelection={activity:'club',year:0,term:2,room:''};
+let routeLoading=false,pendingRoute=null,lastRoute='',routeLeaveGuard=null;
+const permittedTab=tab=>allowedRoute(tab,{admin:allAdmin(),studentImport:canUseImport(),clubImport:canClubImport()});
+function attendanceRouteConfig(tab){return tab==='community-attendance'?state.community:tab==='attendance-scout'?state.attendance.scout:tab==='attendance-room'?state.attendance.room:tab==='attendance-club'?state.attendance.club:null;}
+function currentRoute(){const tab=state.tab;let p={};
+ if(tab==='dashboard'&&allAdmin())p=overviewSelection;
+ else if(tab.startsWith('book-')){const b=bookSelection[tab.split('-')[1]]||{};p={target:b.id,term:b.term};}
+ else if(attendanceRouteConfig(tab)){const c=attendanceRouteConfig(tab);p={target:c.room_id||c.id,term:c.term,date:c.date};}
+ else if(tab==='calendar')p=calendarSelection;
+ else if(tab==='students')p={room:state.roomFilter,club:state.clubFilter,page:state.page};
+ else if(tab==='archived')p={page:state.page};
+ else if(tab==='club-transfer')p={room:transferFilters.room,club:transferFilters.club,unassigned:transferFilters.unassigned?'1':'0',page:state.page};
+ return formatRoute(tab,p);
+}
+function syncRoute(mode='push'){if(!state.user||pendingRoute)return;const hash=currentRoute();if(location.hash!==hash){try{history[mode==='replace'?'replaceState':'pushState'](null,'',hash);}catch(e){console.warn('SchoolHub URL update:',e);}}lastRoute=hash;}
+function applyRoute(hash){const {tab,params:p}=parseRoute(hash);state.tab=permittedTab(tab);state.page=1;state.query='';state.roomFilter='';state.clubFilter='';
+ if(state.tab==='dashboard'){Object.assign(overviewSelection,{activity:p.activity||'club',year:Number(p.year)||0,term:Number(p.term)||2,room:allAdmin()?p.room||'':''});}
+ else if(state.tab.startsWith('book-')){bookSelection[state.tab.split('-')[1]]={id:p.target||'',term:Number(p.term)||2};}
+ else if(attendanceRouteConfig(state.tab)){const c=attendanceRouteConfig(state.tab);if(['community-attendance','attendance-scout'].includes(state.tab))c.room_id=p.target||'';else c.id=p.target||'';c.term=Number(p.term)||1;c.date=p.date||'';}
+ else if(state.tab==='calendar')calendarSelection={year:Number(p.year)||2569,term:Number(p.term)||2};
+ else if(state.tab==='students'){state.roomFilter=p.room||'';state.clubFilter=p.club||'';state.page=Number(p.page)||1;}
+ else if(state.tab==='archived')state.page=Number(p.page)||1;
+ else if(state.tab==='club-transfer'){Object.assign(transferFilters,{q:'',room:p.room||'',club:p.club||'',unassigned:p.unassigned==='1'});state.page=Number(p.page)||1;}
+}
+function restoreRoute(){if(!state.user)return;const hash=location.hash;if(routeLeaveGuard?.()&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?')){history.pushState(null,'',lastRoute||currentRoute());return;}
+ if(routeLoading){pendingRoute={hash};return;}applyRoute(hash);void loadTab(false,true);}
+window.addEventListener('hashchange',restoreRoute);
+window.addEventListener('beforeunload',event=>{if(routeLeaveGuard?.()){event.preventDefault();event.returnValue='';}});
 const schoolName='โรงเรียนเทพศาลาประชาสรรค์';
 const brandMark=(extra='')=>`<img class="school-mark ${extra}" src="/assets/school-logo.png" alt="ตราโรงเรียนเทพศาลาประชาสรรค์"/>`;
 const clubName=id=>state.clubs.find(x=>x.id===id)?.name||'ยังไม่กำหนด';
@@ -48,6 +77,7 @@ function showModal(title,content,onSubmit,options={}){
 document.querySelector('#modal-close').innerHTML=icon('close');
 document.querySelector('#modal-close').onclick=()=>modal.close();
 function renderLogin(setup=false,loadError=''){
+ routeLeaveGuard=null;pendingRoute=null;
  closeAssessmentDetails();
  document.body.classList.remove('schoolhub-menu-open');
  bookImages.clear();
@@ -69,7 +99,7 @@ function renderLogin(setup=false,loadError=''){
  </main></div>`;
  const f=document.querySelector('#login-form');f.onsubmit=async e=>{e.preventDefault();const d=getForm(f), btn=f.querySelector('button');btn.disabled=true;
    try {if(setup){await post('setup',{setupToken:d.setupToken,display_name:d.display_name,username:d.username,password:d.password});notify('สร้าง Super Admin แล้ว กรุณาเข้าสู่ระบบ');renderLogin();}
-   else{const r=await post('auth/login',{username:d.username,password:d.password});state.user=r.user;await loadTab();}}
+   else{const r=await post('auth/login',{username:d.username,password:d.password});state.user=r.user;applyRoute(location.hash);await loadTab(false,true);}}
    catch(err){document.querySelector('#auth-error').textContent=/BOOTSTRAP_TOKEN|Cloudflare|D1|SQL|binding|migration/i.test(err.message)?'ระบบยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ':err.message;btn.disabled=false;}
  };
 }
@@ -79,6 +109,7 @@ function passwordDialog(){
 }
 function navItem(key,ico,label){return `<button class="nav-btn ${state.tab===key?'active':''}" data-tab="${key}"><span class="nav-icon">${icon(ico)}</span><span class="nav-label">${esc(label)}</span></button>`;}
 function shell(content){
+ if(!state.user)return;syncRoute('replace');
  const bookKeys=kind=>['cover','schedule','assessment','photos','export'].map(page=>`book-${kind}-${page}`);
  const groups=[
   {ico:'students',label:'นักเรียนและห้องเรียน',keys:['attendance-room','students','rooms',...(canUseImport()?['import']:[]),...(allAdmin()?['archived']:[]),'export','forms']},
@@ -93,19 +124,19 @@ function shell(content){
  Object.assign(tabs,{'calendar':['calendar','ปฏิทินกลาง 20 สัปดาห์'],'attendance-scout':['attendance','เช็กชื่อลูกเสือ']});
  for(const kind of Object.keys(activityLabels))for(const [page,ico,label] of [['cover','document','1. หน้าปกกิจกรรม'],['schedule','calendar','2. ตารางจัดกิจกรรม'],['assessment','clipboard','3. แบบประเมิน'],['photos','photo','4. ภาพประกอบ'],['export','download','ส่งออกเอกสารทั้งเล่ม']])tabs[`book-${kind}-${page}`]=[ico,label];
  const nav=navItem('dashboard','dashboard','ภาพรวม')+groups.map(group=>`<details class="nav-group" ${group.keys.includes(state.tab)?'open':''}><summary><span class="nav-summary-label">${icon(group.ico)}<span>${esc(group.label)}</span></span></summary><div class="nav-children">${group.keys.map(key=>navItem(key,...tabs[key])).join('')}</div></details>`).join('');
- root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.10.4</small></span></div></div>
+ root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.10.5</small></span></div></div>
  <nav class="nav" aria-label="เมนูหลัก">${nav}</nav>
  <div class="sidebar-foot"><strong>${esc(state.user.display_name)}</strong><p class="sub">${esc(currentRole())}</p><button id="change-password">เปลี่ยนรหัสผ่าน</button><button id="logout">ออกจากระบบ</button></div></aside>
  <button class="nav-backdrop" id="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
  <div class="main"><header class="topbar"><div class="row"><button id="menu-toggle" class="btn mobile-header" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button><div><h1>${schoolName} <span class="muted mini">/ SchoolHub</span></h1><p class="sub">ปีการศึกษา 2569</p></div></div><div class="user-block"><button id="quick-attendance" class="btn" type="button">${icon('check')} เช็กชื่อ</button><span class="role-pill">${esc(currentRole())}</span><div class="avatar">${esc(state.user.display_name.charAt(0))}</div></div></header>
- <main class="page">${content}<p class="footer-note">SchoolHub v1.10.4 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
+ <main class="page">${content}<p class="footer-note">SchoolHub v1.10.5 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
  document.body.classList.remove('schoolhub-menu-open');
  const menu=root.querySelector('#menu-toggle'),sidebar=root.querySelector('#sidebar'),backdrop=root.querySelector('#nav-backdrop');
  function setMenu(open,focus=false){sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('schoolhub-menu-open',open);if(focus)menu.focus();}
- root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.page=1;setMenu(false);loadTab();});
- root.querySelector('#quick-attendance').onclick=()=>{state.tab=state.rooms.length?'attendance-room':state.clubs.length?'attendance-club':'community-attendance';loadTab();};
+ root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(routeLeaveGuard?.()&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=b.dataset.tab;state.page=1;if(state.tab==='dashboard')overviewSelection.room='';setMenu(false);loadTab();});
+ root.querySelector('#quick-attendance').onclick=()=>{if(routeLeaveGuard?.()&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=state.rooms.length?'attendance-room':state.clubs.length?'attendance-club':'community-attendance';loadTab();};
  root.querySelector('#change-password').onclick=()=>passwordDialog();
- root.querySelector('#logout').onclick=async()=>{try{await post('auth/logout',{});}catch{}state.user=null;renderLogin();};
+ root.querySelector('#logout').onclick=async()=>{try{await post('auth/logout',{});}catch{}state.user=null;history.replaceState(null,'','#/dashboard');renderLogin();};
  menu.onclick=()=>setMenu(!sidebar.classList.contains('open'));
  backdrop.onclick=()=>setMenu(false,true);
  root.onkeydown=e=>{if(e.key==='Escape'&&sidebar.classList.contains('open'))setMenu(false,true);};
@@ -759,11 +790,15 @@ async function showCalendar(){if(!allAdmin()){state.tab='dashboard';return loadT
  <section class="card stack"><div class="grid2"><label class="field"><span>ปีการศึกษา</span><select id="cal-year">${yearOptions(year)}</select></label><label class="field"><span>ภาคเรียน</span><select id="cal-term">${termOptions(term)}</select></label></div><div class="banner">วันหยุด วันสอบ และปิดภาคเรียนจะนับมาเมื่อถึงวันที่กำหนด ไม่แก้ประวัติเช็กชื่อเดิม</div><div class="row"><label class="field"><span>วันเริ่มสัปดาห์ที่ 1</span><input id="cal-start" type="date" value="${esc(weeks[0].date)}"></label><button id="cal-fill" class="btn">เติมวันที่ทุก 7 วัน</button></div><form id="cal-form" class="stack"><div class="table-wrap"><table class="data-table"><thead><tr><th>สัปดาห์</th><th>วันที่</th><th>ประเภท</th><th>หมายเหตุ</th></tr></thead><tbody>${weeks.map((w,i)=>`<tr data-week="${i}"><td>${i+1}</td><td><input type="date" name="date" value="${esc(w.date)}" required></td><td><select name="type">${Object.entries(weekTypes).map(([v,label])=>`<option value="${v}" ${w.type===v?'selected':''}>${label}</option>`).join('')}</select></td><td><input name="note" maxlength="120" value="${esc(w.note)}"></td></tr>`).join('')}</tbody></table></div><button class="btn primary" type="submit">บันทึกปฏิทินกลาง</button></form></section>`);
  const q=id=>root.querySelector('#'+id);q('cal-year').onchange=q('cal-term').onchange=()=>{calendarSelection={year:Number(q('cal-year').value),term:Number(q('cal-term').value)};loadTab();};q('cal-fill').onclick=()=>{const d=q('cal-start').value;if(!d)return notify('กรุณาเลือกวันเริ่ม');root.querySelectorAll('[data-week]').forEach((row,i)=>{const date=new Date(d+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+7*i);row.querySelector('[name=date]').value=date.toISOString().slice(0,10);});};q('cal-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const rows=[...root.querySelectorAll('[data-week]')].map(row=>Object.fromEntries([...row.querySelectorAll('input,select')].map(x=>[x.name,x.value])));await post('calendar',{year,term,version:cal.version,weeks:rows});notify('บันทึกปฏิทินแล้ว');await loadTab();}catch(err){notify(err.message);button.disabled=false;}};}
 async function mountAssessmentOverview(host){if(!host)return;
- host.innerHTML=`<h3>ผลประเมินแยกตามห้องเรียน (80% และเกณฑ์อื่น)</h3><div class="grid3"><label class="field"><span>กิจกรรม</span><select id="ov-kind">${Object.entries(activityLabels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label class="field"><span>ปีการศึกษา</span><select id="ov-year">${yearOptions(yearChoices()[0]||2569)}</select></label><label class="field"><span>ภาคเรียน</span><select id="ov-term">${termOptions(2)}</select></label></div><div id="ov-results" aria-live="polite"></div>`;
+ host.innerHTML=`<h3>ผลประเมินแยกตามห้องเรียน (80% และเกณฑ์อื่น)</h3><div class="grid3"><label class="field"><span>กิจกรรม</span><select id="ov-kind">${Object.entries(activityLabels).map(([k,v])=>`<option value="${k}" ${k===overviewSelection.activity?'selected':''}>${v}</option>`).join('')}</select></label><label class="field"><span>ปีการศึกษา</span><select id="ov-year">${yearOptions(yearChoices().includes(overviewSelection.year)?overviewSelection.year:yearChoices()[0]||2569)}</select></label><label class="field"><span>ภาคเรียน</span><select id="ov-term">${termOptions(overviewSelection.term)}</select></label></div><div id="ov-results" aria-live="polite"></div>`;
  let token=0;const params=()=>new URLSearchParams({kind:host.querySelector('#ov-kind').value,year:host.querySelector('#ov-year').value,term:host.querySelector('#ov-term').value});
  const refresh=async()=>{closeAssessmentDetails();const n=++token,out=host.querySelector('#ov-results'),p=params();out.textContent='กำลังโหลดผลประเมิน…';try{const d=await api('assessment/overview?'+p);if(n!==token||!host.isConnected)return;out.innerHTML=(d.configured?'':'<p class="warning-box">ยังไม่ได้ตั้งปฏิทิน 20 สัปดาห์ จึงยังไม่สรุปผล</p>')+table(['ห้อง','ทั้งหมด','ผ่าน','ไม่ผ่าน','รอประเมิน','รายละเอียด'],d.items.map(r=>`<tr><td>ม.${r.grade}/${r.room_no}</td><td>${r.total}</td><td><span class="tag">${r.passed}</span></td><td><span class="tag warning">${r.failed}</span></td><td>${r.pending}</td><td><button type="button" class="btn small" data-ov-room="${esc(r.id)}">ดูรายละเอียด</button></td></tr>`).join(''));
- out.querySelectorAll('[data-ov-room]').forEach(b=>b.onclick=()=>{const room=d.items.find(r=>String(r.id)===b.dataset.ovRoom);if(!room||n!==token||!host.isConnected)return;try{openAssessmentDetails({room,params:p,activityLabel:activityLabels[p.get('kind')],load:api,clubName,trigger:b,mount:out});}catch(e){notify('เปิดรายละเอียดไม่สำเร็จ: '+e.message);const message=document.createElement('p');message.className='warning-box';message.textContent='เปิดรายละเอียดไม่สำเร็จ: '+e.message;out.prepend(message);}});
- }catch(e){if(n===token&&host.isConnected)out.textContent='โหลดผลประเมินไม่สำเร็จ: '+e.message;}};host.querySelectorAll('select').forEach(s=>s.onchange=refresh);await refresh();}
+ const open=(b,mode='push')=>{const room=d.items.find(r=>String(r.id)===b.dataset.ovRoom);if(!room||n!==token||!host.isConnected)return;overviewSelection.room=String(room.id);syncRoute(mode);try{openAssessmentDetails({room,params:p,activityLabel:activityLabels[p.get('kind')],load:api,clubName,trigger:b,mount:out,onUserClose:()=>{overviewSelection.room='';syncRoute();}});}catch(e){notify('เปิดรายละเอียดไม่สำเร็จ: '+e.message);const message=document.createElement('p');message.className='warning-box';message.textContent='เปิดรายละเอียดไม่สำเร็จ: '+e.message;out.prepend(message);}};
+ const buttons=[...out.querySelectorAll('[data-ov-room]')];buttons.forEach(b=>b.onclick=()=>open(b));
+ if(overviewSelection.room){const b=buttons.find(b=>b.dataset.ovRoom===overviewSelection.room);if(b)open(b,'replace');else{overviewSelection.room='';syncRoute('replace');}}
+ }catch(e){if(n===token&&host.isConnected)out.textContent='โหลดผลประเมินไม่สำเร็จ: '+e.message;}};
+ const readSelection=()=>{const p=params();Object.assign(overviewSelection,{activity:p.get('kind'),year:Number(p.get('year'))||yearChoices()[0]||2569,term:Number(p.get('term'))||2});};
+ readSelection();syncRoute('replace');host.querySelectorAll('select').forEach(s=>s.onchange=()=>{readSelection();overviewSelection.room='';syncRoute();void refresh();});await refresh();}
 async function downloadAssessmentFiles(files){if(files.length===1){downloadFile(files[0].blob,files[0].name);return;}const {packageZip,crc32}=await import('./form-xlsx.js?v=1.10.0');const entries=await Promise.all(files.map(async f=>{const packed=new Uint8Array(await f.blob.arrayBuffer());return {name:f.name,packed,method:0,crc:crc32(packed),plainSize:packed.length};}));downloadFile(packageZip(entries),'03_assessments.zip');}
 const bookSelection={};const bookImages=new Map();
 async function showBook(kind,page){if(!activityLabels[kind])return;const label=activityLabels[kind],targets=kind==='club'?state.clubs.filter(c=>c.active):state.rooms.filter(r=>kind!=='scout'||r.grade<=3);if(!targets.length){shell(title(label,'ไม่มีข้อมูลในขอบเขตที่รับผิดชอบ'));return;}
@@ -783,13 +818,19 @@ async function showBook(kind,page){if(!activityLabels[kind])return;const label=a
  ${page!=='export'?'<button type="submit" class="btn primary">บันทึกรายละเอียดลงระบบ</button>':''}<p role="status" id="book-msg" class="sub"></p></form>`);
  const q=id=>root.querySelector('#'+id),form=q('book-form');let image=()=>Promise.reject(Error('กรุณาแนบภาพ'));if(q('book-collage'))image=mountCollage(q('book-collage'),draft);
  function edited(){const vals=getForm(form),details={...d};for(const k of ['activity','advisor1','advisor2','advisorSign','activityHead','assessmentHead','deputyDirector','director','objectives','place','grouping','photoActivity','photoDate','photoDetails'])if(k in vals)details[k]=vals[k];if(page==='assessment'&&military){const overrides={...(d.militaryYears||{})};for(const student of data.students){const y=Number(vals['militaryYear:'+student.id]);if([1,2,3].includes(y)){if(y!==militaryYear(student,d))overrides[student.id]=y;}else delete overrides[student.id];}details.militaryYears=overrides;}if(page==='assessment'){const notes={...(d.assessmentNotes||{})};for(const student of data.students){const note=String(vals['assessmentNote:'+student.id]||'').trim(),otherFail=vals['otherFail:'+student.id]==='on';if(note||otherFail)notes[student.id]={note,otherFail};else delete notes[student.id];}details.assessmentNotes=notes;}if(page==='schedule')details.schedule=d.schedule.map((w,i)=>({task:vals['task'+i]||'',note:vals['note'+i]||''}));return details;}
- async function save(){const details=edited();if(page==='assessment'&&Object.values(details.assessmentNotes||{}).some(n=>n.otherFail&&!n.note))throw Error('กรุณาระบุเหตุผลของนักเรียนที่เลือกไม่ผ่านเกณฑ์อื่น');const r=await post('books',{kind,id,year,term,version:data.version,details});data.version=r.version;Object.assign(d,details);return details;}
- q('book-target').onchange=q('book-term').onchange=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?')){q('book-target').value=id;q('book-term').value=String(term);return;}selection.id=q('book-target').value;selection.term=Number(q('book-term').value);loadTab();};root.querySelectorAll('[data-book-page]').forEach(b=>b.onclick=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=`book-${kind}-${b.dataset.bookPage}`;loadTab();});
+ let savedForm=JSON.stringify(edited());routeLeaveGuard=()=>page!=='export'&&JSON.stringify(edited())!==savedForm;
+ async function save(){const details=edited();if(page==='assessment'&&Object.values(details.assessmentNotes||{}).some(n=>n.otherFail&&!n.note))throw Error('กรุณาระบุเหตุผลของนักเรียนที่เลือกไม่ผ่านเกณฑ์อื่น');const r=await post('books',{kind,id,year,term,version:data.version,details});data.version=r.version;Object.assign(d,details);savedForm=JSON.stringify(edited());return details;}
+ q('book-target').onchange=q('book-term').onchange=()=>{if(routeLeaveGuard?.()&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?')){q('book-target').value=id;q('book-term').value=String(term);return;}selection.id=q('book-target').value;selection.term=Number(q('book-term').value);loadTab();};root.querySelectorAll('[data-book-page]').forEach(b=>b.onclick=()=>{if(routeLeaveGuard?.()&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=`book-${kind}-${b.dataset.bookPage}`;loadTab();});
  form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('[type=submit]');b.disabled=true;try{await save();if(page==='assessment'){notify('บันทึกผลและหมายเหตุเรียบร้อย');await loadTab();}else q('book-msg').textContent='บันทึกเรียบร้อย';}catch(err){q('book-msg').textContent=err.message;}finally{b.disabled=false;}};
  if(q('book-part'))q('book-part').onclick=async()=>{const b=q('book-part');b.disabled=true;try{const details=edited();if(page==='cover')downloadFile(await coverDoc(data,details),'01_cover.docx');if(page==='photos'){if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองใหม่');if(!draft.images.length&&!confirm('ยังไม่ได้แนบภาพ ต้องการดาวน์โหลดหน้าภาพประกอบเปล่าหรือไม่?'))return;downloadFile(await photoDoc(data,details,draft.images.length?await image():null),'04_photos.docx');}if(page==='schedule'||page==='assessment'){if(page==='assessment'&&JSON.stringify(details)!==JSON.stringify(d))throw Error('กรุณาบันทึกผลและหมายเหตุก่อนดาวน์โหลด');const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.10.0');const files=await buildBookWorkbooks(data,details,label,page);await downloadAssessmentFiles(files);}q('book-msg').textContent='สร้างเอกสารแล้ว';}catch(e){q('book-msg').textContent=e.message;}finally{b.disabled=false;}};
  if(q('book-export')){const buttons=[q('book-export'),q('book-export-pdf')],msg=q('book-msg');let busy=false;const run=async(pdf)=>{if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);try{if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองดาวน์โหลดอีกครั้งหลังอ่านภาพเสร็จ');msg.textContent='กำลังตรวจสอบข้อมูลล่าสุด…';const fresh=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`);const warnings=bookWarnings(fresh,fresh.details,draft.images.length);if(warnings.length&&!confirm('ข้อมูลยังไม่ครบ:\n• '+warnings.join('\n• ')+'\n\nต้องการดาวน์โหลดทั้งเล่มต่อหรือไม่?')){msg.textContent='ยกเลิกการดาวน์โหลด';return;}msg.textContent='กำลังสร้างเอกสารทั้งเล่ม…';const photo=draft.images.length?await image():null;const blob=pdf?await (await import('./book-pdf.js?v=1.10.0')).exportBookPdf(fresh,fresh.details,photo):await exportBook(fresh,fresh.details,photo);downloadFile(blob,`SchoolHub_${kind}_${year}_T${term}_book.${pdf?'pdf':'zip'}`);msg.textContent='สร้างเอกสารทั้งเล่มแล้ว';}catch(e){msg.textContent='ดาวน์โหลดไม่สำเร็จ: '+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);}};buttons[0].onclick=()=>run(false);buttons[1].onclick=()=>run(true);}
 }
-async function loadTab(reload=false){if(!state.user)return;
+async function loadTab(reload=false,fromRoute=false){if(!state.user)return;
+ if(routeLoading){pendingRoute={hash:currentRoute()};return;}
+ routeLoading=true;routeLeaveGuard=null;state.tab=permittedTab(state.tab);syncRoute(fromRoute?'replace':'push');
+ try{await loadTabCore(reload);}finally{routeLoading=false;if(pendingRoute&&state.user){const {hash}=pendingRoute;pendingRoute=null;applyRoute(hash);await loadTab(false,true);}}
+}
+async function loadTabCore(reload=false){if(!state.user)return;
  loading();try{
    // Read lookup tables on every navigation to reflect latest changes across users.
    const [rooms,clubs]=await Promise.all([api('rooms'),api('clubs')]);state.rooms=rooms.items;state.clubs=clubs.items;
@@ -798,8 +839,8 @@ async function loadTab(reload=false){if(!state.user)return;
     case 'calendar':await showCalendar();break;
     case 'attendance-scout':await showActivityAttendance('scout');break;
     case 'dashboard':{const [summary,breakdown]=await Promise.all([api('dashboard'),api('dashboard/rooms')]);state.dashboard=summary;state.roomBreakdown=breakdown.items;renderDashboard();break;}
-    case 'archived':{if(!allAdmin()){state.tab='dashboard';return loadTab();}const params=new URLSearchParams({page:String(state.page),q:state.query});state.archived=(await api('students/archived?'+params)).items;renderArchived();break;}
-    case 'club-import':{if(!canClubImport()){state.tab='dashboard';return loadTab();}const [allowed,hist]=await Promise.all([api('club-import/allowed'),api('club-import/history')]);state.allowedClubs=allowed.items;state.clubImportHistory=hist.items;renderClubImport();break;}
+    case 'archived':{if(!allAdmin()){state.tab='dashboard';return loadTabCore();}const params=new URLSearchParams({page:String(state.page),q:state.query});state.archived=(await api('students/archived?'+params)).items;renderArchived();break;}
+    case 'club-import':{if(!canClubImport()){state.tab='dashboard';return loadTabCore();}const [allowed,hist]=await Promise.all([api('club-import/allowed'),api('club-import/history')]);state.allowedClubs=allowed.items;state.clubImportHistory=hist.items;renderClubImport();break;}
     case 'community':state.tab='community-attendance';await showCommunity();break;
     case 'community-attendance':await showCommunity();break;
     case 'attendance-room':await showActivityAttendance('room');break;
@@ -807,19 +848,19 @@ async function loadTab(reload=false){if(!state.user)return;
     case 'photo-club':await showPhotoDocument('club');break;
     case 'photo-community':await showPhotoDocument('community');break;
     case 'forms':state.formOptions=await api('forms/options');renderForms();break;
-    case 'import':{if(!canUseImport()){state.tab='dashboard';return loadTab();}state.importHistory=(await api('import/history')).items;renderImport();break;}
-    case 'club-transfer':{const f=transferFilters,params=new URLSearchParams({page:String(state.page),q:f.q,room_id:f.room,club_id:f.unassigned?'':f.club,unassigned:f.unassigned?'1':'0'});const result=await api('students?'+params);state.students=result.items;state.studentTotal=Number(result.total||0);if(!state.students.length&&state.page>1){state.page=Math.max(1,Math.ceil(state.studentTotal/50));return loadTab();}renderClubTransfer();break;}
+    case 'import':{if(!canUseImport()){state.tab='dashboard';return loadTabCore();}state.importHistory=(await api('import/history')).items;renderImport();break;}
+    case 'club-transfer':{const f=transferFilters,params=new URLSearchParams({page:String(state.page),q:f.q,room_id:f.room,club_id:f.unassigned?'':f.club,unassigned:f.unassigned?'1':'0'});const result=await api('students?'+params);state.students=result.items;state.studentTotal=Number(result.total||0);if(!state.students.length&&state.page>1){state.page=Math.max(1,Math.ceil(state.studentTotal/50));return loadTabCore();}renderClubTransfer();break;}
     case 'students':{const params=new URLSearchParams({page:String(state.page),q:state.query,room_id:state.roomFilter,club_id:state.clubFilter});const result=await api('students?'+params);state.students=result.items;state.studentTotal=Number(result.total||0);renderStudents();break;}
     case 'clubs':renderClubs();break;
     case 'rooms':renderRooms();break;
     case 'export':renderExport();break;
-    case 'users':if(!allAdmin()){state.tab='dashboard';return loadTab();}Object.assign(state,await api('users'));renderUsers();break;
-    case 'audit':if(!allAdmin()){state.tab='dashboard';return loadTab();}if(state.user.role==='super_admin'){const [a,h]=await Promise.all([api('audit'),api('audit/user-removals?page='+state.removalHistoryPage)]);state.audit=a.items;state.removalHistory=h;}else{state.audit=(await api('audit')).items;}renderAudit();break;
-    default:state.tab='dashboard';return loadTab();
+    case 'users':if(!allAdmin()){state.tab='dashboard';return loadTabCore();}Object.assign(state,await api('users'));renderUsers();break;
+    case 'audit':if(!allAdmin()){state.tab='dashboard';return loadTabCore();}if(state.user.role==='super_admin'){const [a,h]=await Promise.all([api('audit'),api('audit/user-removals?page='+state.removalHistoryPage)]);state.audit=a.items;state.removalHistory=h;}else{state.audit=(await api('audit')).items;}renderAudit();break;
+    default:state.tab='dashboard';return loadTabCore();
    }
- }catch(err){shell(`<div class="card stack"><h2>เปิดข้อมูลไม่สำเร็จ</h2><p>${esc(err.message)}</p><button class="btn" id="retry">ลองใหม่</button></div>`);root.querySelector('#retry').onclick=()=>loadTab();}
+ }catch(err){if(!state.user)return;shell(`<div class="card stack"><h2>เปิดข้อมูลไม่สำเร็จ</h2><p>${esc(err.message)}</p><button class="btn" id="retry">ลองใหม่</button></div>`);root.querySelector('#retry').onclick=()=>loadTab();}
 }
 async function start(){try{const status=await api('status');if(status.setup_required){renderLogin(true);return;}
- const me=await api('auth/me').catch(e=>{if(e.status===401)return null;throw e;});if(me?.user){state.user=me.user;await loadTab();}else renderLogin();
+ const me=await api('auth/me').catch(e=>{if(e.status===401)return null;throw e;});if(me?.user){state.user=me.user;applyRoute(location.hash);await loadTab(false,true);}else renderLogin();
  }catch(err){root.innerHTML=`<div class="login-bg"><div class="login-panel stack"><div class="brand brand-login">${brandMark()}<span>${schoolName}</span></div><h1>ขณะนี้ไม่สามารถเปิดระบบได้</h1><p class="warning-box">กรุณาลองใหม่อีกครั้ง หากยังพบปัญหาโปรดติดต่อผู้ดูแลระบบของโรงเรียน</p><button class="btn" id="retry-start">ลองอีกครั้ง</button></div></div>`;root.querySelector('#retry-start').onclick=start;}}
 start();
