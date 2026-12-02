@@ -1,6 +1,6 @@
-// SchoolHub v1.9.7: local, image-based PDF. Uses the existing official template font at runtime; no external service.
-import {assessmentGroups} from './assessment-policy.js?v=1.9.7';
-import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.7';
+// SchoolHub v1.9.9: local, image-based PDF. Uses the existing official template font at runtime; no external service.
+import {assessmentGroups} from './assessment-policy.js?v=1.9.9';
+import {getEntries,uncompressed} from './form-xlsx.js?v=1.9.9';
 const A4=[595.28,841.89],LAND=[841.89,595.28],SCALE=3;
 const FALLBACK_FONT='"TH Sarabun New", "Sarabun", "Noto Sans Thai", "Noto Sans Thai Looped", "Tahoma", sans-serif';
 const enc=new TextEncoder(),labels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
@@ -29,6 +29,24 @@ const segments=s=>globalThis.Intl?.Segmenter?[...new Intl.Segmenter('th',{granul
 function wrap(c,value,width,size=12){font(c,size);const out=[];for(const paragraph of String(value??'').split(/\r?\n/)){let str='';for(const g of segments(paragraph)){if(str&&c.measureText(str+g).width>width){out.push(str);str=g;}else str+=g;}out.push(str);}return out;}
 function multi(c,value,x,y,width,size=13,leading=19){const lines=wrap(c,value,width,size);for(let i=0;i<lines.length;i++)txt(c,lines[i],x,y+i*leading,{size});return lines.length*leading;}
 function fitMulti(c,value,x,y,width,height,size=12){let lines=wrap(c,value,width,size);while(lines.length*size*1.2>height&&size>0.5){size*=0.9;lines=wrap(c,value,width,size);}lines.forEach((v,i)=>txt(c,v,x,y+i*size*1.2,{size}));}
+// Fixed typography: wrap text instead of reducing its point size for individual names.
+export function fixedLines(c,value,width,size=16){return wrap(c,value,width,size);}
+function fixedText(c,value,x,y,width,size=16,align='left',leading=size*1.15,bold=false){
+ font(c,size,bold);const lines=wrap(c,value,width,size);lines.forEach((v,i)=>txt(c,v,x,y+i*leading,{size,align,bold}));return lines.length*leading;
+}
+// Keep 14 pt for names that fit; reduce only the two name cells that overflow.
+export function fittedNameSize(c,value,width,size=14){
+ font(c,size);const measured=c.measureText(String(value??'')).width;
+ return measured>width&&width>0?size*width/measured:size;
+}
+function fittedNameCell(c,value,x,y,w,h){
+ box(c,x,y,w,h);const size=fittedNameSize(c,value,w-6,14);
+ txt(c,value,x+3,y+h/2,{size,align:'left'});
+}
+function fixedCell(c,value,x,y,w,h,size=14,align='center'){
+ box(c,x,y,w,h);const lines=wrap(c,value,w-6,size),leading=size*1.12;
+ lines.forEach((v,i)=>txt(c,v,align==='left'?x+3:x+w/2,y+h/2+(i-(lines.length-1)/2)*leading,{size,align}));
+}
 function makePage(size=A4){const canvas=document.createElement('canvas');canvas.width=Math.round(size[0]*SCALE);canvas.height=Math.round(size[1]*SCALE);const c=canvas.getContext('2d',{alpha:false});c.scale(canvas.width/size[0],canvas.height/size[1]);c.fillStyle='#fff';c.fillRect(0,0,...size);return {canvas,c,size};}
 function jpeg(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้า PDF ไม่สำเร็จ')),'image/jpeg',.95));}
 async function appendPage(pages,p){const bytes=new Uint8Array(await (await jpeg(p.canvas)).arrayBuffer());pages.push({bytes,width:p.canvas.width,height:p.canvas.height,size:p.size});p.canvas.width=p.canvas.height=1;}
@@ -53,24 +71,29 @@ function heading(c,title,d,width=A4[0]){txt(c,title,width/2,35,{size:17,bold:tru
 function footer(c,label,size=A4){txt(c,label,size[0]/2,size[1]-22,{size:9,align:'center',max:size[0]-60});}
 function cell(c,t,x,y,w,h,{size=10,align='center',fill}={}){box(c,x,y,w,h,fill);txt(c,t,align==='left'?x+3:x+w/2,y+h/2,{size,align,max:w-5});}
 async function cover(pages,d,details){
- const p=makePage(),c=p.c,W=p.size[0],H=p.size[1],m=45,ww=W-2*m;
- const {crest,world}=await loadLogos(d.kind);
+ let p=makePage(),c=p.c;const W=A4[0],H=A4[1],m=45,ww=W-2*m;
+ function border(){box(c,23,17,W-46,H-34);box(c,25,19,W-50,H-38);}
+ border();const {crest,world}=await loadLogos(d.kind);
  try{const ch=88,cw=ch*crest.width/crest.height,logoW=250,wh=logoW*world.height/world.width,gap=9,left=(W-cw-gap-logoW)/2;c.drawImage(crest,left,29,cw,ch);c.drawImage(world,left+cw+gap,29+(ch-wh)/2,logoW,wh);}finally{crest.close?.();world.close?.();}
- box(c,23,17,W-46,H-34);box(c,25,19,W-50,H-38);
- const center=(v,y,size=18,bold=false)=>txt(c,v,W/2,y,{size,bold,align:'center',max:ww});
- center('แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',133,22,true);center(`(${labels[d.kind]})`,163,18);center(`${period(d)}    ${school}`,190,18);center(`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,226,18);
- txt(c,'ครูที่ปรึกษากิจกรรม',m+8,255,{size:16});txt(c,details.advisor1||'........................................................',m+44,276,{size:16,max:ww-45});if(details.advisor2)txt(c,details.advisor2,m+44,294,{size:16,max:ww-45});
- txt(c,'ผลการเรียนรู้ของกิจกรรม',m+8,314,{size:16});fitMulti(c,details.objectives||'................................................................................................',m+44,334,ww-48,78,16);
- txt(c,'สรุปผลการเรียน',m+55,418,{size:16});
- const col=ww/4,y=430,h=19;
- cell(c,'จำนวนนักเรียน',m,y,col,h*2,{size:16});cell(c,'สรุปผลการเรียน',m+col,y,col*2,h,{size:16});cell(c,'หมายเหตุ',m+col*3,y,col,h*2,{size:16});cell(c,'ผ่าน',m+col,y+h,col,h,{size:16});cell(c,'ไม่ผ่าน',m+col*2,y+h,col,h,{size:16});
- const pass=d.students.filter(s=>s.result==='ผ').length,fail=d.students.filter(s=>s.result==='มผ').length,pending=d.students.length-pass-fail;[d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''].forEach((v,i)=>cell(c,v,m+col*i,y+h*2,col,55,{size:16}));
+ const center=(v,y,size=18,bold=false)=>fixedText(c,v,W/2,y,ww,size,'center',size*1.15,bold);
+ center('แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน',133,22,true);center(`(${labels[d.kind]})`,160,18);
+ let y=184;y+=center(`${period(d)}    ${school}`,y,18)+8;y+=center(`กิจกรรม${labels[d.kind]} ${details.activity||d.label}`,y,18)+13;
+ txt(c,'ครูที่ปรึกษากิจกรรม',m+8,y,{size:16});y+=19;
+ for(const v of [details.advisor1||'........................................................',details.advisor2].filter(Boolean))y+=fixedText(c,v,m+38,y,ww-45,16)+1;
+ y+=10;txt(c,'ผลการเรียนรู้ของกิจกรรม',m+8,y,{size:16});y+=19;y+=fixedText(c,details.objectives||'................................................................................................',m+36,y,ww-42,16)+5;
+ async function ensure(height){if(y+height<=H-35)return;await appendPage(pages,p);p=makePage();c=p.c;border();center('แบบประเมินการจัดกิจกรรมพัฒนาผู้เรียน (ต่อ)',48,18);center(period(d),73,16);y=105;}
+ await ensure(112);txt(c,'สรุปผลการเรียน',m+55,y,{size:16});y+=12;
+ const col=ww/4,h=19;
+ fixedCell(c,'จำนวนนักเรียน',m,y,col,h*2,16);fixedCell(c,'สรุปผลการเรียน',m+col,y,col*2,h,16);fixedCell(c,'หมายเหตุ',m+col*3,y,col,h*2,16);fixedCell(c,'ผ่าน',m+col,y+h,col,h,16);fixedCell(c,'ไม่ผ่าน',m+col*2,y+h,col,h,16);
+ const pass=d.students.filter(s=>s.result==='ผ').length,fail=d.students.filter(s=>s.result==='มผ').length,pending=d.students.length-pass-fail;[d.students.length,pass,fail,pending?`รอประเมิน ${pending} คน`:''].forEach((v,i)=>fixedCell(c,v,m+col*i,y+h*2,col,35,16));y+=h*2+35+16;
  const printed=v=>v?`(${v})`:'(...........................................)';
- txt(c,'อนุมัติผลการเรียน',m+4,548,{size:16});
- function sign(role,person,yy){txt(c,'ลงชื่อ',m+49,yy,{size:16});line(c,m+79,yy+5,m+295,yy+5);if(person)txt(c,printed(person),m+187,yy+14,{size:14,align:'center',max:212});txt(c,role,m+300,yy,{size:16,max:ww-303});}
- sign('ครูที่ปรึกษากิจกรรม',details.advisorSign||details.advisor1,570);sign('หัวหน้ากิจกรรมพัฒนาผู้เรียน',details.activityHead,600);sign('หัวหน้างานวัดผล',details.assessmentHead,630);
- txt(c,'เรียนเสนอโปรดพิจารณา',m+4,665,{size:16});sign('รองผู้อำนวยการโรงเรียน',details.deputyDirector??'นางสาวอภิญญา ยอดนิล',686);
- center('(  ) อนุมัติ                      (  ) ไม่อนุมัติ',735,16);txt(c,'ลงชื่อ',W/2-111,758,{size:16});line(c,W/2-78,763,W/2+116,763);center(printed(details.director??'นายเกษม รัตนพรหม'),784,16);center(`ผู้อำนวยการ${school}`,805,16);
+ // All printed names and roles share the original 16 pt body style.
+ async function sign(role,person){const left=m+35,right=m+285,lineLeft=left+32,lineRight=right-9,mid=(lineLeft+lineRight)/2;const names=person?wrap(c,printed(person),lineRight-lineLeft+28,16):[],roleLines=wrap(c,role,ww-285,16);const height=Math.max(17+names.length*16,roleLines.length*17)+2;await ensure(height);txt(c,'ลงชื่อ',left,y,{size:16});line(c,lineLeft,y+5,lineRight,y+5);roleLines.forEach((v,i)=>txt(c,v,right,y+i*17,{size:16}));names.forEach((v,i)=>txt(c,v,mid,y+17+i*17,{size:16,align:'center'}));y+=height;}
+ await ensure(45);txt(c,'อนุมัติผลการเรียน',m+4,y,{size:16});y+=19;
+ await sign('ครูที่ปรึกษากิจกรรม',details.advisorSign||details.advisor1);await sign('หัวหน้ากิจกรรมพัฒนาผู้เรียน',details.activityHead);await sign('หัวหน้างานวัดผล',details.assessmentHead);
+ y+=5;await ensure(50);txt(c,'เรียนเสนอโปรดพิจารณา',m+4,y,{size:16});y+=20;await sign('รองผู้อำนวยการโรงเรียน',details.deputyDirector??'นางสาวอภิญญา ยอดนิล');
+ const director=printed(details.director??'นายเกษม รัตนพรหม');await ensure(61+wrap(c,director,ww,16).length*18);y+=7;
+ y+=center('(  ) อนุมัติ                      (  ) ไม่อนุมัติ',y,16)+4;txt(c,'ลงชื่อ',W/2-111,y,{size:16});line(c,W/2-78,y+5,W/2+116,y+5);y+=17;y+=center(director,y,16);center(`ผู้อำนวยการ${school}`,y,16);
  await appendPage(pages,p);
 }
 async function schedule(pages,d,details){
@@ -99,12 +122,23 @@ async function schedule(pages,d,details){
  }
  await appendPage(pages,p);
 }
-async function assessments(pages,d,details){const groups=assessmentGroups(d,details),widths=[23,45,108,95,29,...Array(20).fill(14),31,...Array(5).fill(12),31,48],W=LAND[0],m=(W-widths.reduce((a,b)=>a+b,0))/2,top=75,rowH=17,capacity=25;
- for(const group of groups){const count=Math.max(1,Math.ceil(group.students.length/capacity));for(let part=0;part<count;part++){const p=makePage(LAND),c=p.c;
- heading(c,`แบบประเมินการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label} ${group.label||''}`,d,W);txt(c,`${group.label||'รวมทุกระดับชั้น'}${count>1?` • หน้า ${part+1}/${count}`:''}`,W/2,69,{size:12,align:'center'});
- const headers=['ที่','เลขประจำตัว','คำนำหน้าและชื่อ','นามสกุล','ชั้น',...Array.from({length:20},(_,i)=>String(i+1)),'เวลาเรียน',...Array.from({length:5},(_,i)=>String(i+1)),'ผลประเมิน','หมายเหตุ'];let x=m;for(let j=0;j<widths.length;j++){const w=widths[j];if(j>=26&&j<=30){if(j===26)cell(c,'ผลการเรียนรู้',x,top,w*5,23,{size:11,fill:'#f5f5f5'});cell(c,headers[j],x,top+23,w,37,{size:11,fill:'#f5f5f5'});x+=w;continue;}box(c,x,top,w,60,'#f5f5f5');if(j>=5&&j<25){txt(c,headers[j],x+w/2,top+8,{size:11,align:'center'});line(c,x,top+16,x+w,top+16);const dt=date(d.calendar?.weeks?.[j-5]?.date);if(dt){c.save();c.translate(x+w/2,top+38);c.rotate(-Math.PI/2);txt(c,dt,0,0,{size:11,align:'center',max:40});c.restore();}}else{txt(c,headers[j],x+w/2,top+30,{size:12,align:'center',max:w-3});}x+=w;}
- const slice=group.students.slice(part*capacity,(part+1)*capacity),rows=Math.max(slice.length,Math.min(20,capacity));for(let i=0;i<rows;i++){const s=slice[i],values=s?[d.kind==='club'?part*capacity+i+1:s.roll_no??'',s.student_no,name(s),s.last_name,`ม.${s.grade}/${s.room_no}`,...Array.from({length:20},(_,j)=>{const st=s.statuses?.[j];return st==='มา'||st==='สาย'?'/':st==='ลา'||st==='ขาด'?'0':'';}),s.recorded>0?s.attended:'','','','','','',s.result==='รอประเมิน'?'':s.result,s.result==='รอประเมิน'?'รอประเมิน':'']:Array(widths.length).fill('');let x=m;for(let j=0;j<widths.length;j++){cell(c,values[j],x,top+60+i*rowH,widths[j],rowH,{size:14,align:j===2||j===3?'left':'center'});x+=widths[j];}}
- footer(c,'/ = มา/สาย • 0 = ลา/ขาด • ช่องว่าง = ยังไม่มีข้อมูล • ไม่สรุปผลจนบันทึกครบ 20 สัปดาห์',LAND);await appendPage(pages,p);}}}
+async function assessments(pages,d,details){
+ const groups=assessmentGroups(d,details),widths=[23,45,108,95,29,...Array(20).fill(14),31,...Array(5).fill(12),31,48],W=LAND[0],m=(W-widths.reduce((a,b)=>a+b,0))/2,top=75,rowH=17,capacity=25;
+ const headers=['ที่','เลขประจำตัว','คำนำหน้าและชื่อ','นามสกุล','ชั้น',...Array.from({length:20},(_,i)=>String(i+1)),'เวลา\nเรียน',...Array.from({length:5},(_,i)=>String(i+1)),'ผล\nประเมิน','หมายเหตุ'];
+ for(const group of groups){let cursor=0,part=0;
+ do{const p=makePage(LAND),c=p.c;part++;
+ heading(c,`แบบประเมินการจัดกิจกรรม${labels[d.kind]} ${details.activity||d.label} ${group.label||''}`,d,W);txt(c,`${group.label||'รวมทุกระดับชั้น'} • หน้า ${part}`,W/2,69,{size:12,align:'center'});
+ let x=m;for(let j=0;j<widths.length;j++){const w=widths[j];if(j>=26&&j<=30){if(j===26)cell(c,'ผลการเรียนรู้',x,top,w*5,23,{size:11,fill:'#f5f5f5'});cell(c,headers[j],x,top+23,w,37,{size:11,fill:'#f5f5f5'});x+=w;continue;}box(c,x,top,w,60,'#f5f5f5');if(j>=5&&j<25){txt(c,headers[j],x+w/2,top+8,{size:11,align:'center'});line(c,x,top+16,x+w,top+16);const dt=date(d.calendar?.weeks?.[j-5]?.date);if(dt){c.save();c.translate(x+w/2,top+38);c.rotate(-Math.PI/2);txt(c,dt,0,0,{size:11,align:'center',max:40});c.restore();}}else{const lines=wrap(c,headers[j],w-3,12);lines.forEach((v,i)=>txt(c,v,x+w/2,top+30+(i-(lines.length-1)/2)*12,{size:12,align:'center'}));}x+=w;}
+ let y=top+60,drawn=0;
+ while(cursor<group.students.length&&drawn<capacity){const s=group.students[cursor],values=[d.kind==='club'?cursor+1:s.roll_no??'',s.student_no,name(s),s.last_name,`ม.${s.grade}/${s.room_no}`,...Array.from({length:20},(_,j)=>{const st=s.statuses?.[j];return st==='มา'||st==='สาย'?'/':st==='ลา'||st==='ขาด'?'0':'';}),s.recorded>0?s.attended:'','','','','','',s.result==='รอประเมิน'?'':s.result,s.result==='รอประเมิน'?'รอประเมิน':''];
+ const h=Math.max(rowH,...values.map((v,j)=>j===2||j===3?17:wrap(c,v,widths[j]-6,14).length*15.68+3));if(drawn&&y+h>LAND[1]-36)break;
+ let x=m;for(let j=0;j<widths.length;j++){if(j===2||j===3)fittedNameCell(c,values[j],x,y,widths[j],h);else fixedCell(c,values[j],x,y,widths[j],h,14);x+=widths[j];}y+=h;cursor++;drawn++;
+ }
+ while(drawn<20&&y+rowH<=LAND[1]-36){let x=m;for(const w of widths){box(c,x,y,w,rowH);x+=w;}y+=rowH;drawn++;}
+ footer(c,'/ = มา/สาย • 0 = ลา/ขาด • ช่องว่าง = ยังไม่มีข้อมูล • ไม่สรุปผลจนบันทึกครบ 20 สัปดาห์',LAND);await appendPage(pages,p);
+ }while(cursor<group.students.length);
+ }
+}
 async function photos(pages,d,details,imageBlob){
  const p=makePage(),c=p.c,W=A4[0],m=44,ww=W-2*m;
  txt(c,`ภาพประกอบการจัดกิจกรรม${labels[d.kind]}`,W/2,36,{size:18,align:'center',max:ww});
@@ -129,8 +163,7 @@ async function photos(pages,d,details,imageBlob){
  y+=26;
  fitMulti(c,details.photoDetails||'................................................................................................',m+18,y,ww-36,115,16);
  txt(c,`ครูที่ปรึกษา${labels[d.kind]}`,W-152,760,{size:16,align:'center'});
- txt(c,details.advisor1||'................................',W-152,793,{size:16,align:'center',max:180});
- if(details.advisor2)txt(c,details.advisor2,W-152,815,{size:16,align:'center',max:180});
+ let ay=779;for(const v of [details.advisor1||'................................',details.advisor2].filter(Boolean))ay+=fixedText(c,v,W-190,ay,340,16,'center',18);
  await appendPage(pages,p);
 }
 // Build standard PDF 1.4 objects, JPEG XObjects, and byte-accurate xref table.

@@ -1,6 +1,7 @@
+import {icon} from './icons.js?v=1.9.9';
 // SchoolHub v1.8: photographs stay on the device. Generate one activity-specific DOCX per download.
-import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.7';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.7';
+import {getEntries, packageZip, updateEntry, uncompressed, crc32} from './form-xlsx.js?v=1.9.9';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.9';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const FRAME_W = 1200, FRAME_H = 900, MAX_SIZE = 10*1024*1024;
 const TEMPLATE = {club:'/templates/SchoolHub_Photo_Club_Template.docx',community:'/templates/SchoolHub_Photo_Community_Template.docx',scout:'/templates/SchoolHub_Photo_Community_Template.docx'};
@@ -96,14 +97,14 @@ export function mountPhotoReport(container,{kind='club',options={}}={}){
     <p id="photo-preview-status" class="photo-upload-status" role="status" aria-live="polite">เมื่อเลือกรูปภาพ ระบบจะแสดงตัวอย่างในกรอบด้านล่าง</p>
     <div id="photo-preview-area" class="photo-editor" aria-label="พื้นที่ครอปภาพประกอบ">
       <div id="photo-frame" class="photo-frame" tabindex="0" style="touch-action:auto;user-select:none" role="img" aria-label="ตัวอย่างภาพที่จะใส่ในเอกสาร กรอบแนวนอนสัดส่วน 4 ต่อ 3">
-        <div id="photo-placeholder" class="photo-placeholder">🖼️<span>ยังไม่ได้เลือกรูปภาพ</span><small>รูปตัวอย่างจะแสดงในกรอบนี้</small></div>
+        <div id="photo-placeholder" class="photo-placeholder">${icon('photo')}<span>ยังไม่ได้เลือกรูปภาพ</span><small>รูปตัวอย่างจะแสดงในกรอบนี้</small></div>
         <img id="photo-preview" alt="ตัวอย่างภาพครอป 4 ต่อ 3" draggable="false" hidden>
         <div class="photo-guides" aria-hidden="true"></div>
       </div>
       <p class="mini" id="photo-file-info">ลากเพื่อเลื่อนภาพ • หมุนล้อเมาส์หรือใช้สองนิ้วเพื่อซูม</p>
     </div>
     <canvas id="photo-crop" width="${FRAME_W}" height="${FRAME_H}" hidden aria-hidden="true"></canvas>
-    <div class="actions"><button class="btn" type="button" id="photo-out" disabled aria-label="ซูมออก">−</button><button class="btn" type="button" id="photo-in" disabled aria-label="ซูมเข้า">+</button><strong id="photo-scale-label">100%</strong></div>
+    <div class="actions"><button class="btn" type="button" id="photo-out" disabled aria-label="ซูมออก">${icon('zoomOut')}</button><button class="btn" type="button" id="photo-in" disabled aria-label="ซูมเข้า">${icon('zoomIn')}</button><strong id="photo-scale-label">100%</strong></div>
     <button class="btn" id="photo-center" type="button" disabled>คืนค่าภาพ</button>
    </section>
    <section class="card stack"><h3>2. ข้อมูลในเอกสาร ${label[kind]}</h3>
@@ -114,7 +115,7 @@ export function mountPhotoReport(container,{kind='club',options={}}={}){
     <label class="field"><span>ลักษณะการทำกิจกรรมพอสังเขป</span><textarea id="photo-details" maxlength="240" rows="3" placeholder="เขียนสรุปกิจกรรม (ไม่เกิน 240 ตัวอักษร)"></textarea></label>
     <div class="grid2"><label class="field"><span>ครูที่ปรึกษาคนที่ 1</span><input id="photo-advisor1" maxlength="80"></label><label class="field"><span>ครูที่ปรึกษาคนที่ 2</span><input id="photo-advisor2" maxlength="80"></label></div>
     <p class="sub">เมื่อกดดาวน์โหลด ภาพที่แสดงอยู่ในกรอบจะถูกใส่ในเอกสาร Word A4 ของ${label[kind]}เพียงประเภทเดียว</p>
-    <button type="button" class="btn primary" id="photo-download" disabled>⬇ ดาวน์โหลดภาพประกอบ${label[kind]} (.docx)</button><p id="photo-message" role="status" aria-live="polite" class="sub"></p>
+    <button type="button" class="btn primary" id="photo-download" disabled>${icon('download')} ดาวน์โหลดภาพประกอบ${label[kind]} (.docx)</button><p id="photo-message" role="status" aria-live="polite" class="sub"></p>
    </section></div></div>`;
  const $=id=>container.querySelector('#'+id),cv=$('photo-crop'),ctx=cv.getContext('2d'),frame=$('photo-frame');
  let preview=$('photo-preview');

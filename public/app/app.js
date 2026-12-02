@@ -1,9 +1,10 @@
-import {isMilitaryClub,militaryYear} from './assessment-policy.js?v=1.9.7';
-import {activityLabels,downloadFile,coverDoc,mountCollage,photoDoc,exportBook,bookWarnings} from './activity-book.js?v=1.9.7';
-import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.9.7';
-import {buildActivityForms} from './form-xlsx.js?v=1.9.7';
-import {mountPhotoReport} from './photo-report.js?v=1.9.7';
-// SchoolHub Live v1.9.7 — role-scoped teacher Excel import; no student data in static assets.
+import {icon} from './icons.js?v=1.9.9';
+import {isMilitaryClub,militaryYear} from './assessment-policy.js?v=1.9.9';
+import {activityLabels,downloadFile,coverDoc,mountCollage,photoDoc,exportBook,bookWarnings} from './activity-book.js?v=1.9.9';
+import {readSchoolImport,readSchoolClubImport} from './xlsx-reader.js?v=1.9.9';
+import {buildActivityForms} from './form-xlsx.js?v=1.9.9';
+import {mountPhotoReport} from './photo-report.js?v=1.9.9';
+// SchoolHub Live v1.9.9 — role-scoped teacher Excel import; no student data in static assets.
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toastElement=document.querySelector('#toast');
 const state={user:null,tab:'dashboard',students:[],clubs:[],rooms:[],users:[],teacher_rooms:[],teacher_clubs:[],dashboard:null,roomBreakdown:[],formOptions:null,studentTotal:0,audit:[],removalHistory:{items:[],total:0,page:1,page_size:50},removalHistoryPage:1,archived:[],importHistory:[],importDraft:null,clubImportDraft:null,clubImportHistory:[],allowedClubs:[],community:{room_id:'',date:'',term:1,items:[],dates:[]},attendance:{scout:{room_id:'',date:'',term:1},room:{id:'',date:'',term:1},club:{id:'',date:'',term:1}},page:1,query:'',roomFilter:'',clubFilter:'',busy:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -43,6 +44,7 @@ function showModal(title,content,onSubmit,options={}){
  };
  modal.showModal();
 }
+document.querySelector('#modal-close').innerHTML=icon('close');
 document.querySelector('#modal-close').onclick=()=>modal.close();
 function renderLogin(setup=false,loadError=''){
  document.body.classList.remove('schoolhub-menu-open');
@@ -58,7 +60,7 @@ function renderLogin(setup=false,loadError=''){
      ${setup?htmlField('display_name','ชื่อผู้ดูแลระบบ'):''}
      ${htmlField('username','ชื่อผู้ใช้','',{max:50})}
      ${htmlField('password',setup?'รหัสผ่านอย่างน้อย 12 ตัว':'รหัสผ่าน','',{type:'password',max:128})}
-     <button class="btn primary" style="width:100%;margin-top:9px" type="submit">${setup?'สร้างบัญชี Super Admin':'เข้าสู่ระบบ'} →</button>
+     <button class="btn primary" style="width:100%;margin-top:9px" type="submit">${setup?'สร้างบัญชี Super Admin':'เข้าสู่ระบบ'} ${icon('right')}</button>
      <div class="auth-error" id="auth-error">${esc(loadError)}</div>
    </form><p class="login-footer">ระบบข้อมูลจริง • ห้ามใช้บัญชีร่วมกัน • ข้อมูลนักเรียนไม่อยู่ใน HTML</p>
   
@@ -73,28 +75,28 @@ function passwordDialog(){
  const content=`${htmlField('old_password','รหัสผ่านเดิม','',{type:'password',max:128})}${htmlField('new_password','รหัสผ่านใหม่ (อย่างน้อย 12 ตัว)','',{type:'password',max:128})}`;
  showModal('เปลี่ยนรหัสผ่าน',content,async p=>{await post('auth/change-password',p);state.user=null;renderLogin();notify('เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่');});
 }
-function navItem(key,emoji,label){return `<button class="nav-btn ${state.tab===key?'active':''}" data-tab="${key}"><span class="emoji">${emoji}</span>${esc(label)}</button>`;}
+function navItem(key,ico,label){return `<button class="nav-btn ${state.tab===key?'active':''}" data-tab="${key}"><span class="nav-icon">${icon(ico)}</span><span class="nav-label">${esc(label)}</span></button>`;}
 function shell(content){
  const bookKeys=kind=>['cover','schedule','assessment','photos','export'].map(page=>`book-${kind}-${page}`);
  const groups=[
-  {label:'📚 นักเรียนและห้องเรียน',keys:['attendance-room','students','rooms',...(canUseImport()?['import']:[]),...(allAdmin()?['archived']:[]),'export','forms']},
-  {label:'🎯 ชุมนุม',keys:['attendance-club','clubs',...(canClubImport()?['club-import']:[]),...bookKeys('club')]},
-  {label:'🤝 บำเพ็ญประโยชน์',keys:['community-attendance',...bookKeys('community')]},
-  {label:'⚜️ ลูกเสือ (ม.1–3)',keys:['attendance-scout',...bookKeys('scout')]},
-  ...(allAdmin()?[{label:'⚙️ ตั้งค่าระบบ',keys:['calendar','users','audit']}]:[])
+  {ico:'students',label:'นักเรียนและห้องเรียน',keys:['attendance-room','students','rooms',...(canUseImport()?['import']:[]),...(allAdmin()?['archived']:[]),'export','forms']},
+  {ico:'club',label:'ชุมนุม',keys:['attendance-club','clubs',...(canClubImport()?['club-import']:[]),...bookKeys('club')]},
+  {ico:'service',label:'บำเพ็ญประโยชน์',keys:['community-attendance',...bookKeys('community')]},
+  {ico:'scout',label:'ลูกเสือ (ม.1–3)',keys:['attendance-scout',...bookKeys('scout')]},
+  ...(allAdmin()?[{ico:'settings',label:'ตั้งค่าระบบ',keys:['calendar','users','audit']}]:[])
  ];
- const tabs={students:['👥','รายชื่อนักเรียน'],rooms:['🏫','ห้องเรียน'],import:['📥','นำเข้านักเรียน'],archived:['🗂️','นักเรียนที่นำออก'],clubs:['🎯','รายชื่อชุมนุม'],
- 'club-import':['🗃️','นำเข้าสมาชิก'],forms:['📋','แบบฟอร์มกิจกรรมอื่น'],export:['📥','ส่งออกรายชื่อ CSV'],users:['🔐','บัญชีและสิทธิ์'],audit:['🕘','ประวัติการแก้ไข'],
- 'photo-club':['🖼️','ภาพประกอบชุมนุม'],'photo-community':['🖼️','ภาพประกอบบำเพ็ญ'],'attendance-room':['🏫','เช็กชื่อตามห้อง'],'attendance-club':['🎯','เช็กชื่อชุมนุม'],'community-attendance':['🤝','เช็กชื่อบำเพ็ญประโยชน์']};
- Object.assign(tabs,{'calendar':['📅','ปฏิทินกลาง 20 สัปดาห์'],'attendance-scout':['⚜️','เช็กชื่อลูกเสือ']});
- for(const kind of Object.keys(activityLabels))for(const [page,ico,label] of [['cover','📄','1. หน้าปกกิจกรรม'],['schedule','📅','2. ตารางจัดกิจกรรม'],['assessment','📋','3. แบบประเมิน'],['photos','🖼️','4. ภาพประกอบ'],['export','📥','ส่งออกเอกสารทั้งเล่ม']])tabs[`book-${kind}-${page}`]=[ico,label];
- const nav=navItem('dashboard','▦','ภาพรวม')+groups.map(group=>`<details class="nav-group" ${group.keys.includes(state.tab)?'open':''}><summary>${esc(group.label)}</summary><div class="nav-children">${group.keys.map(key=>navItem(key,...tabs[key])).join('')}</div></details>`).join('');
- root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.9.7</small></span></div></div>
+ const tabs={students:['students','รายชื่อนักเรียน'],rooms:['school','ห้องเรียน'],import:['upload','นำเข้านักเรียน'],archived:['archive','นักเรียนที่นำออก'],clubs:['club','รายชื่อชุมนุม'],
+ 'club-import':['upload','นำเข้าสมาชิก'],forms:['clipboard','แบบฟอร์มกิจกรรมอื่น'],export:['download','ส่งออกรายชื่อ CSV'],users:['lock','บัญชีและสิทธิ์'],audit:['history','ประวัติการแก้ไข'],
+ 'photo-club':['photo','ภาพประกอบชุมนุม'],'photo-community':['photo','ภาพประกอบบำเพ็ญ'],'attendance-room':['attendance','เช็กชื่อตามห้อง'],'attendance-club':['attendance','เช็กชื่อชุมนุม'],'community-attendance':['attendance','เช็กชื่อบำเพ็ญประโยชน์']};
+ Object.assign(tabs,{'calendar':['calendar','ปฏิทินกลาง 20 สัปดาห์'],'attendance-scout':['attendance','เช็กชื่อลูกเสือ']});
+ for(const kind of Object.keys(activityLabels))for(const [page,ico,label] of [['cover','document','1. หน้าปกกิจกรรม'],['schedule','calendar','2. ตารางจัดกิจกรรม'],['assessment','clipboard','3. แบบประเมิน'],['photos','photo','4. ภาพประกอบ'],['export','download','ส่งออกเอกสารทั้งเล่ม']])tabs[`book-${kind}-${page}`]=[ico,label];
+ const nav=navItem('dashboard','dashboard','ภาพรวม')+groups.map(group=>`<details class="nav-group" ${group.keys.includes(state.tab)?'open':''}><summary><span class="nav-summary-label">${icon(group.ico)}<span>${esc(group.label)}</span></span></summary><div class="nav-children">${group.keys.map(key=>navItem(key,...tabs[key])).join('')}</div></details>`).join('');
+ root.innerHTML=`<div class="app-layout"><aside class="sidebar" id="sidebar"><div class="sidebar-head"><div class="brand brand-sidebar">${brandMark()}<span><span class="school-title">${schoolName}</span><small class="brand-subtitle">SchoolHub Live v1.9.9</small></span></div></div>
  <nav class="nav" aria-label="เมนูหลัก">${nav}</nav>
  <div class="sidebar-foot"><strong>${esc(state.user.display_name)}</strong><p class="sub">${esc(currentRole())}</p><button id="change-password">เปลี่ยนรหัสผ่าน</button><button id="logout">ออกจากระบบ</button></div></aside>
  <button class="nav-backdrop" id="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
- <div class="main"><header class="topbar"><div class="row"><button id="menu-toggle" class="btn mobile-header" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">☰</button><div><h1>${schoolName} <span class="muted mini">/ SchoolHub</span></h1><p class="sub">ปีการศึกษา 2569</p></div></div><div class="user-block"><button id="quick-attendance" class="btn" type="button">✅ เช็กชื่อ</button><span class="role-pill">${esc(currentRole())}</span><div class="avatar">${esc(state.user.display_name.charAt(0))}</div></div></header>
- <main class="page">${content}<p class="footer-note">SchoolHub v1.9.7 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
+ <div class="main"><header class="topbar"><div class="row"><button id="menu-toggle" class="btn mobile-header" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button><div><h1>${schoolName} <span class="muted mini">/ SchoolHub</span></h1><p class="sub">ปีการศึกษา 2569</p></div></div><div class="user-block"><button id="quick-attendance" class="btn" type="button">${icon('check')} เช็กชื่อ</button><span class="role-pill">${esc(currentRole())}</span><div class="avatar">${esc(state.user.display_name.charAt(0))}</div></div></header>
+ <main class="page">${content}<p class="footer-note">SchoolHub v1.9.9 — ระบบข้อมูลจริงบน D1 • ใช้งานตามสิทธิ์บัญชี • ไม่มีข้อมูลนักเรียนฝังในหน้าเว็บ</p></main></div></div>`;
  document.body.classList.remove('schoolhub-menu-open');
  const menu=root.querySelector('#menu-toggle'),sidebar=root.querySelector('#sidebar'),backdrop=root.querySelector('#nav-backdrop');
  function setMenu(open,focus=false){sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('schoolhub-menu-open',open);if(focus)menu.focus();}
@@ -109,14 +111,14 @@ function shell(content){
 }
 const title=(heading,sub,actions='')=>`<div class="page-heading"><div><h2>${heading}</h2><p class="sub">${sub}</p></div><div class="actions">${actions}</div></div>`;
 const table=(headers,rows)=>`<div class="card" style="padding:0"><div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${headers.length}" class="empty">ยังไม่มีรายการ</td></tr>`}</tbody></table></div></div>`;
-function renderDashboard(){const d=state.dashboard||{};const stats=[['👨‍🎓','นักเรียนในขอบเขต',d.students],['🎯','ชุมนุม',d.clubs],['🏫','ห้องเรียน',d.rooms],['👩‍🏫','ครูที่ใช้งาน',d.teachers??'—']];
+function renderDashboard(){const d=state.dashboard||{};const stats=[['student','นักเรียนในขอบเขต',d.students],['club','ชุมนุม',d.clubs],['school','ห้องเรียน',d.rooms],['teacher','ครูที่ใช้งาน',d.teachers??'—']];
  shell(`${title('ภาพรวมโรงเรียน','ข้อมูลล่าสุดจากฐานข้อมูล D1 • โรงเรียนเทพศาลาประชาสรรค์')}
- <div class="kpis">${stats.map(([ico,label,n])=>`<div class="card kpi"><div class="symbol">${ico}</div><p class="sub">${label}</p><div class="number">${n??0}</div></div>`).join('')}</div>
+ <div class="kpis">${stats.map(([ico,label,n])=>`<div class="card kpi"><div class="symbol">${icon(ico)}</div><p class="sub">${label}</p><div class="number">${n??0}</div></div>`).join('')}</div>
  <section class="card section stack"><div class="row between"><h3>จำนวนนักเรียนแยกตามห้องเรียน</h3><span class="tag neutral">${state.roomBreakdown.length} ห้องในขอบเขต</span></div>
  <div class="room-summary-grid">${state.roomBreakdown.map(r=>`<div class="room-summary"><strong>ม.${r.grade}/${r.room_no}</strong><span>${Number(r.students).toLocaleString('th-TH')} คน</span></div>`).join('')||'<p class="sub">ยังไม่มีห้องเรียนที่ได้รับมอบหมาย</p>'}</div></section>
  ${allAdmin()?'<section class="card section stack" id="assessment-overview"></section>':''}<div class="split section"><section class="card stack"><h3>เริ่มจัดการข้อมูล</h3><p class="sub">ข้อมูลถูกบันทึกในฐานข้อมูลจริง ไม่หายเมื่อรีเฟรช</p>
-   <div class="actions"><button class="btn primary" data-goto="students">จัดการนักเรียน →</button><button class="btn" data-goto="clubs">ดูชุมนุม</button><button class="btn" data-goto="export">ส่งออก CSV</button></div></section>
-   <section class="card stack"><h3>ขอบเขตของเวอร์ชันนี้</h3><p class="sub">✅ ล็อกอิน • D1 • นักเรียน/ชุมนุม • นำเข้า Excel • เช็กชื่อบำเพ็ญประโยชน์รายวัน • ประวัติ</p><p class="sub">ปฏิทินกลาง 20 สัปดาห์ • เช็กชื่อชุมนุม/บำเพ็ญ/ลูกเสือ • ประเมินผล 80%</p></section></div>`);
+   <div class="actions"><button class="btn primary" data-goto="students">จัดการนักเรียน ${icon('right')}</button><button class="btn" data-goto="clubs">ดูชุมนุม</button><button class="btn" data-goto="export">ส่งออก CSV</button></div></section>
+   <section class="card stack"><h3>ขอบเขตของเวอร์ชันนี้</h3><p class="sub">${icon('check')} ล็อกอิน • D1 • นักเรียน/ชุมนุม • นำเข้า Excel • เช็กชื่อบำเพ็ญประโยชน์รายวัน • ประวัติ</p><p class="sub">ปฏิทินกลาง 20 สัปดาห์ • เช็กชื่อชุมนุม/บำเพ็ญ/ลูกเสือ • ประเมินผล 80%</p></section></div>`);
  root.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.goto;loadTab();});
  if(allAdmin())mountAssessmentOverview(root.querySelector('#assessment-overview'));
 }
@@ -128,7 +130,7 @@ function renderStudents(){const rows=state.students.map(s=>`<tr><td><strong>${s.
  <div class="card"><div class="filters"><input id="search" aria-label="ค้นหานักเรียน" placeholder="ค้นหาจากชื่อ เลขประจำตัว…" value="${esc(state.query)}"/><select id="room-filter" aria-label="เลือกห้อง">${selectRoomOptions('ทุกห้อง',state.roomFilter)}</select><select id="club-filter" aria-label="เลือกชุมนุม">${selectClubOptions('ทุกชุมนุม',state.clubFilter)}</select><button id="apply-filter" class="btn primary">ค้นหา</button></div>
  <p class="sub" role="status" aria-live="polite"><strong>พบ ${Number(state.studentTotal).toLocaleString('th-TH')} คน</strong>${state.query?' จากคำค้นหา “'+esc(state.query)+'”':''} • แสดงหน้าละ 50 รายการ • เลขประจำตัวซ้ำไม่สามารถบันทึกได้</p></div>
  <div class="section">${table(['เลขที่','เลขประจำตัว','ชื่อ–นามสกุล','ห้อง','ชุมนุม','เวอร์ชัน','จัดการ'],rows)}</div>
- <div class="row between section"><p class="sub">หน้า ${state.page} / ${Math.max(1,Math.ceil(state.studentTotal/50))} • ผลลัพธ์ทั้งหมด ${Number(state.studentTotal).toLocaleString('th-TH')} คน</p><div class="actions"><button class="btn" id="prev-page" ${state.page===1?'disabled':''}>← ก่อนหน้า</button><button class="btn" id="next-page" ${state.page*50>=state.studentTotal?'disabled':''}>หน้าถัดไป →</button></div></div>`);
+ <div class="row between section"><p class="sub">หน้า ${state.page} / ${Math.max(1,Math.ceil(state.studentTotal/50))} • ผลลัพธ์ทั้งหมด ${Number(state.studentTotal).toLocaleString('th-TH')} คน</p><div class="actions"><button class="btn" id="prev-page" ${state.page===1?'disabled':''}>${icon('left')} ก่อนหน้า</button><button class="btn" id="next-page" ${state.page*50>=state.studentTotal?'disabled':''}>หน้าถัดไป ${icon('right')}</button></div></div>`);
  root.querySelector('#add-student').onclick=()=>studentDialog();
  root.querySelector('#apply-filter').onclick=()=>{state.query=root.querySelector('#search').value.trim();state.roomFilter=root.querySelector('#room-filter').value;state.clubFilter=root.querySelector('#club-filter').value;state.page=1;loadTab();};
  root.querySelector('#search').onkeydown=e=>{if(e.key==='Enter')root.querySelector('#apply-filter').click();};
@@ -167,7 +169,7 @@ function renderArchived(){
  <div class="card"><div class="filters"><input id="archive-search" placeholder="ค้นหาชื่อหรือเลขประจำตัว…" aria-label="ค้นหารายการที่นำออก" value="${esc(state.query)}"/><button class="btn primary" id="search-archives">ค้นหา</button></div>
  <p class="sub">นำออกแบบ Soft Delete ไม่ลบประวัติ • เลขประจำตัวเดิมยังถูกสงวนไว้ • คืนข้อมูลผ่านปุ่มกู้คืน</p></div>
  <div class="section">${table(['เลขประจำตัว','ชื่อ–นามสกุล','ห้อง','นำออกโดย','วันเวลา','เหตุผล','จัดการ'],rows)}</div>
- <div class="row between section"><p class="sub">หน้า ${state.page}</p><div class="actions"><button class="btn" id="archive-prev" ${state.page===1?'disabled':''}>← ก่อนหน้า</button><button class="btn" id="archive-next" ${state.archived.length<50?'disabled':''}>หน้าถัดไป →</button></div></div>`);
+ <div class="row between section"><p class="sub">หน้า ${state.page}</p><div class="actions"><button class="btn" id="archive-prev" ${state.page===1?'disabled':''}>${icon('left')} ก่อนหน้า</button><button class="btn" id="archive-next" ${state.archived.length<50?'disabled':''}>หน้าถัดไป ${icon('right')}</button></div></div>`);
  root.querySelector('#back-to-students').onclick=()=>{state.tab='students';state.page=1;state.query='';loadTab();};
  root.querySelector('#search-archives').onclick=()=>{state.query=root.querySelector('#archive-search').value.trim();state.page=1;loadTab();};
  root.querySelector('#archive-search').onkeydown=e=>{if(e.key==='Enter')root.querySelector('#search-archives').click();};
@@ -178,7 +180,7 @@ function renderArchived(){
 function capacityOverrideFields(label='Admin: อนุญาตเพิ่มเกินโควตา'){
  return `<div class="override-area"><label class="checkbox-inline"><input type="checkbox" name="override_capacity"/><span>${esc(label)}</span></label>
  ${htmlField('reason','เหตุผลกรณีเกินโควตา','',{required:false,max:200})}
- <p class="reason-help" id="override-reason-help">⚠️ หากติ๊กอนุญาตเพิ่มเกินโควตา ต้องกรอกเหตุผลอย่างน้อย 5 ตัวอักษร</p></div>`;
+ <p class="reason-help" id="override-reason-help">${icon('warning')} หากติ๊กอนุญาตเพิ่มเกินโควตา ต้องกรอกเหตุผลอย่างน้อย 5 ตัวอักษร</p></div>`;
 }
 function activateOverrideValidation(){
  const checkbox=modal.querySelector('[name=override_capacity]'),reason=modal.querySelector('[name=reason]');
@@ -244,7 +246,7 @@ function renderRooms(){const rows=state.rooms.map(r=>`<tr><td>ม.${r.grade}/${r
 }
 function renderExport(){shell(`${title('ส่งออกรายชื่อนักเรียน','ข้อมูลจริงจากฐานข้อมูล Cloudflare D1')}
  <div class="card stack"><h3>ดาวน์โหลดรายชื่อนักเรียน</h3><p class="sub">เปิดได้ด้วย Microsoft Excel โดยเลือกเข้ารหัส UTF-8 และมีการป้องกันสูตรอันตรายในเซลล์</p>
- <div class="actions"><button class="btn primary" id="export-csv">📥 ดาวน์โหลด CSV</button></div><div class="hint">ครูทั่วไปจะดาวน์โหลดได้เฉพาะนักเรียนในห้องหรือชุมนุมที่ได้รับมอบหมาย ผู้ดูแลระบบดาวน์โหลดได้ทั้งโรงเรียน</div></div>`);
+ <div class="actions"><button class="btn primary" id="export-csv">${icon('download')} ดาวน์โหลด CSV</button></div><div class="hint">ครูทั่วไปจะดาวน์โหลดได้เฉพาะนักเรียนในห้องหรือชุมนุมที่ได้รับมอบหมาย ผู้ดูแลระบบดาวน์โหลดได้ทั้งโรงเรียน</div></div>`);
  root.querySelector('#export-csv').onclick=async()=>{
   try{const r=await fetch('/api/export/students',{credentials:'same-origin'});if(!r.ok){throw new Error((await r.json()).error||'ดาวน์โหลดไม่สำเร็จ');}
     const blob=await r.blob(),obj=URL.createObjectURL(blob),a=document.createElement('a');a.href=obj;a.download='schoolhub-students.csv';a.click();URL.revokeObjectURL(obj);notify('ส่งออกรายชื่อเรียบร้อย');}
@@ -255,11 +257,11 @@ function renderUsers(){
  const active=state.users.filter(u=>Number(u.active)===1);
  const removed=state.users.filter(u=>Number(u.active)!==1);
  const canRemove=u=>state.user.role==='super_admin'&&u.id!==state.user.id;
- const rows=active.map(u=>`<tr><td><strong>${esc(u.display_name)}</strong><div class="sub">${esc(u.username)}</div></td><td>${esc(u.role)}</td><td>ใช้งาน</td><td>${u.role==='teacher'?`${state.teacher_rooms.filter(x=>x.user_id===u.id).length} ห้อง / ${state.teacher_clubs.filter(x=>x.user_id===u.id).length} ชุมนุม`:'—'}</td><td>${u.role==='teacher'?`${u.can_import_excel?'✅ นำเข้า Excel':'⛔ ไม่อนุญาต'}${u.can_sync_excel?' • ✅ ซิงก์':''} • ${u.can_import_club_excel?'✅ ชุมนุม':'⛔ ชุมนุม'}${u.can_sync_club_excel?' • ✅ ซิงก์ชุมนุม':''}`:'—'}</td><td><div class="account-actions">${u.role==='teacher'?`<button class="btn small" data-assign="${esc(u.id)}">กำหนดหน้าที่และสิทธิ์</button>`:''}${canRemove(u)?`<button class="btn small danger-outline" data-remove-user="${esc(u.id)}">ลบบัญชี</button>`:u.id===state.user.id?'บัญชีของคุณ':''}</div></td></tr>`).join('');
+ const rows=active.map(u=>`<tr><td><strong>${esc(u.display_name)}</strong><div class="sub">${esc(u.username)}</div></td><td>${esc(u.role)}</td><td>ใช้งาน</td><td>${u.role==='teacher'?`${state.teacher_rooms.filter(x=>x.user_id===u.id).length} ห้อง / ${state.teacher_clubs.filter(x=>x.user_id===u.id).length} ชุมนุม`:'—'}</td><td>${u.role==='teacher'?`${u.can_import_excel?icon('check')+' นำเข้า Excel':icon('blocked')+' ไม่อนุญาต'}${u.can_sync_excel?' • '+icon('check')+' ซิงก์':''} • ${u.can_import_club_excel?icon('check')+' ชุมนุม':icon('blocked')+' ชุมนุม'}${u.can_sync_club_excel?' • '+icon('check')+' ซิงก์ชุมนุม':''}`:'—'}</td><td><div class="account-actions">${u.role==='teacher'?`<button class="btn small" data-assign="${esc(u.id)}">กำหนดหน้าที่และสิทธิ์</button>`:''}${canRemove(u)?`<button class="btn small danger-outline" data-remove-user="${esc(u.id)}">ลบบัญชี</button>`:u.id===state.user.id?'บัญชีของคุณ':''}</div></td></tr>`).join('');
  const deletedRows=removed.map(u=>`<tr><td><strong>${esc(u.display_name)}</strong><div class="sub">${esc(u.username)}</div></td><td>${esc(u.role)}</td><td><span class="account-disabled">ลบออกจากการใช้งานแล้ว</span></td><td>${state.user.role==='super_admin'?`<button class="btn small" data-restore-user="${esc(u.id)}">กู้คืนบัญชี</button> <button class="btn small danger-outline" data-purge-user="${esc(u.id)}">ลบถาวร</button>`:'—'}</td></tr>`).join('');
  shell(`${title('บัญชีและสิทธิ์','สร้างบัญชีครู มอบหมายงาน และจัดการบัญชีผู้ใช้',`<button class="btn primary" id="add-user">+ สร้างบัญชี</button>`)}
  <div class="warning-box" style="margin-bottom:15px">การลบบัญชีทำได้เฉพาะ Super Admin • บัญชีที่นำออกจะเข้าสู่ระบบไม่ได้ทันที • ประวัติการทำงานเดิมยังคงอยู่</div>
- ${state.user.role==='super_admin'?'<div class="actions" style="margin-bottom:15px"><button class="btn" id="go-user-removal-history">🕘 ดู/ลบประวัติการลบบัญชี</button></div>':''}
+ ${state.user.role==='super_admin'?`<div class="actions" style="margin-bottom:15px"><button class="btn" id="go-user-removal-history">${icon('history')} ดู/ลบประวัติการลบบัญชี</button></div>`:''}
  ${table(['ชื่อผู้ใช้','บทบาท','สถานะ','หน้าที่','สิทธิ์ Excel','จัดการ'],rows)}
  ${removed.length?`<details class="card removed-accounts"><summary>บัญชีที่นำออกแล้ว (${removed.length})</summary><p class="sub">กู้คืนบัญชีได้ หรือเลือก “ลบถาวร” เพื่อนำออกจากรายการและไม่ให้กู้คืนอีก (ประวัติและไฟล์สำรองเดิมอาจยังมีข้อมูลบัญชีเก่า)</p>${table(['ชื่อผู้ใช้','บทบาท','สถานะ','จัดการ'],deletedRows)}</details>`:''}`);
  root.querySelector('#add-user').onclick=()=>userDialog();
@@ -302,7 +304,7 @@ function userDialog(){const roleItems=[{id:'teacher',label:'ครู'},...(stat
 function assignDialog(user){const ur=state.teacher_rooms.filter(x=>x.user_id===user.id).map(x=>x.room_id), uc=state.teacher_clubs.filter(x=>x.user_id===user.id).map(x=>x.club_id);
  const fields=`<p class="sub">${esc(user.display_name)}</p><strong>ห้องเรียนที่รับผิดชอบ</strong><div class="check-col">${state.rooms.map(r=>`<label><input name="room_ids" value="${esc(r.id)}" type="checkbox" ${ur.includes(r.id)?'checked':''}> ม.${r.grade}/${r.room_no}</label>`).join('')}</div>
  ${htmlField('club_id','ชุมนุมที่รับผิดชอบ (1 ชุมนุม)',uc[0]||'',{type:'select',items:[{id:'',label:'ยังไม่มอบหมาย'},...state.clubs.filter(c=>c.active).map(c=>({id:c.id,label:c.name}))],required:false})}
- <div class="card import-permission-card stack"><strong>🔐 สิทธิ์นำเข้า Excel สำหรับครูคนนี้</strong>
+ <div class="card import-permission-card stack"><strong>${icon('lock')} สิทธิ์นำเข้า Excel สำหรับครูคนนี้</strong>
   <label class="checkbox-inline"><input name="can_import_excel" type="checkbox" ${user.can_import_excel?'checked':''}/> อนุญาตให้นำเข้า Excel (เฉพาะห้องที่มอบหมาย)</label>
   <label class="checkbox-inline"><input name="can_sync_excel" type="checkbox" ${user.can_sync_excel?'checked':''}/> อนุญาตซิงก์ทั้งห้อง (Soft Delete ผู้ที่ไม่อยู่ในไฟล์)</label>
   <label class="checkbox-inline"><input name="can_import_club_excel" type="checkbox" ${user.can_import_club_excel?'checked':''}/> อนุญาตนำเข้าสมาชิกชุมนุมที่รับผิดชอบ</label>
@@ -327,12 +329,12 @@ function renderAudit(){
    const username=String(d.username||x.current_username||'ไม่ทราบชื่อบัญชี');
    return `<tr><td>${esc(new Date(x.at).toLocaleString('th-TH'))}</td><td>${esc(username)}</td><td>${esc(d.display_name||'—')}</td><td>${esc(x.actor)}</td><td>${esc(d.reason||'—')}</td><td><button class="btn small danger-outline" data-purge-removal="${Number(x.id)}">ลบประวัตินี้</button></td></tr>`;
  }).join('');
- const removalPanel=isSuper?`<section class="card stack" style="margin-bottom:18px"><h3>🗑️ ประวัติการลบบัญชี (${Number(history.total||0)} รายการ)</h3>
+ const removalPanel=isSuper?`<section class="card stack" style="margin-bottom:18px"><h3>${icon('trash')} ประวัติการลบบัญชี (${Number(history.total||0)} รายการ)</h3>
  <p class="sub">Super Admin สามารถลบประวัติการลบบัญชีเป็นรายรายการได้ การลบไม่เปลี่ยนสถานะบัญชี ไม่ลบประวัติอื่น และมีบันทึกยืนยันการล้างประวัติแยกต่างหาก</p>
  ${table(['วันที่ลบบัญชี','ชื่อผู้ใช้','ชื่อแสดง','ผู้ดำเนินการ','เหตุผลเดิม','จัดการ'],removalRows)}
- <div class="actions"><button class="btn small" id="removal-history-prev" ${history.page<=1?'disabled':''}>← ก่อนหน้า</button>
+ <div class="actions"><button class="btn small" id="removal-history-prev" ${history.page<=1?'disabled':''}>${icon('left')} ก่อนหน้า</button>
  <span class="sub">หน้า ${Number(history.page||1)} / ${Math.max(1,Math.ceil(Number(history.total||0)/50))}</span>
- <button class="btn small" id="removal-history-next" ${history.page*50>=history.total?'disabled':''}>ถัดไป →</button></div></section>`:'';
+ <button class="btn small" id="removal-history-next" ${history.page*50>=history.total?'disabled':''}>ถัดไป ${icon('right')}</button></div></section>`:'';
  shell(`${title('ประวัติการแก้ไข','100 รายการล่าสุดจากฐานข้อมูล — ดูได้เฉพาะผู้ดูแล')}${removalPanel}${table(['วันเวลา','ผู้ดำเนินการ','การดำเนินการ','ประเภท','รหัสรายการ'],rows)}`);
  if(isSuper){
   root.querySelectorAll('[data-purge-removal]').forEach(b=>b.onclick=()=>purgeRemovalDialog(history.items.find(x=>Number(x.id)===Number(b.dataset.purgeRemoval))));
@@ -356,7 +358,7 @@ function renderImport(){
  const previous=(state.importHistory||[]).map(run=>`<tr><td>${esc(new Date(run.created_at).toLocaleString('th-TH'))}</td><td>${esc(roomName(run.room_id))}</td><td>${run.mode==='sync'?'ซิงก์ทั้งห้อง':'เพิ่ม/อัปเดต'}</td><td>${run.added}/${run.updated}/${run.archived}</td><td>${esc(run.actor)}</td></tr>`).join('');
  shell(`${title('นำเข้า Excel','เลือกห้องเรียนและตรวจสอบทุกการเปลี่ยนแปลงก่อนบันทึกลง D1')}
  <section class="card stack import-panel">
- <div class="row between"><h3>① เตรียมแบบฟอร์มรายชื่อนักเรียน</h3><a class="btn" href="/templates/SchoolHub_Import_v1.3.xlsx" download>📥 ดาวน์โหลดแบบฟอร์ม .xlsx</a></div>
+ <div class="row between"><h3>① เตรียมแบบฟอร์มรายชื่อนักเรียน</h3><a class="btn" href="/templates/SchoolHub_Import_v1.3.xlsx" download>${icon('download')} ดาวน์โหลดแบบฟอร์ม .xlsx</a></div>
  <p class="sub">รองรับไฟล์ .xlsx หรือ .csv ตามแบบฟอร์ม โรงเรียนเทพศาลาประชาสรรค์ • จำกัดไม่เกิน 120 คนต่อครั้ง • นำเข้าได้ครั้งละหนึ่งห้อง</p>
  <div class="warning-box mini">ไฟล์ต้นฉบับของโรงเรียนแต่ละชั้นมีรูปแบบแตกต่างกัน เวอร์ชันนี้ต้องจัดข้อมูลให้ตรงแบบฟอร์มก่อน ระบบจะไม่เดาชุมนุมที่สะกดต่างกัน และจะไม่อัปโหลดไฟล์ Excel ดิบไปยังเซิร์ฟเวอร์</div>
  <div class="grid2">
@@ -369,7 +371,7 @@ function renderImport(){
  ${allAdmin()?'<label class="checkbox-inline"><input id="import-override" type="checkbox"/> Super Admin/Admin: อนุญาตเพิ่มเกินโควตาเมื่อมีเหตุผล</label>':'<div class="hint">ครูไม่สามารถเพิ่มสมาชิกเกินโควตาได้ หากชุมนุมเต็ม ให้ประสานผู้ดูแลระบบ</div>'}
  <p class="reason-help">กรณีซิงก์ทั้งห้อง${allAdmin()?'หรืออนุญาตเกินโควตา':''} ต้องกรอกเหตุผลอย่างน้อย 5 ตัวอักษร</p>
  <div id="import-manual-wrap" class="manual-area" hidden><h4>พิมพ์ทะเบียนนักเรียน (สูงสุด 120 คน)</h4><div id="import-manual-rows" class="manual-rows"></div><button type="button" class="btn" id="import-manual-add">+ เพิ่มแถว</button></div>
- <div class="actions"><button id="import-preview" class="btn primary">🔎 ตรวจสอบข้อมูลก่อนนำเข้า</button><button id="import-reset" class="btn">ล้างพรีวิว</button></div>
+ <div class="actions"><button id="import-preview" class="btn primary">${icon('search')} ตรวจสอบข้อมูลก่อนนำเข้า</button><button id="import-reset" class="btn">ล้างพรีวิว</button></div>
  <div id="import-feedback" class="mini" role="status" aria-live="polite"></div>
  </section>
  <section class="section" id="import-result" hidden></section>
@@ -434,26 +436,26 @@ function renderImportPreview(data){
  const issueCards=issues.map((e,i)=>{
   const v=importIssueLabel(e);
   const rowIndex=items.findIndex(x=>x.action==='error'&&x.line===e.line&&x.student_no===e.student_no&&x.student_name===e.student_name);
-  const linked=rowIndex>=0?`<a class="import-issue-link" href="#import-row-${rowIndex}" data-target="import-row-${rowIndex}" aria-label="ดูรายการแถว ${Number(e.line)||'?'} ในตาราง">ดูในตาราง ↓</a>`:'';
+  const linked=rowIndex>=0?`<a class="import-issue-link" href="#import-row-${rowIndex}" data-target="import-row-${rowIndex}" aria-label="ดูรายการแถว ${Number(e.line)||'?'} ในตาราง">ดูในตาราง ${icon('down')}</a>`:'';
   const related=Array.isArray(e.related_students)&&e.related_students.length?`<div class="import-related">ผู้ที่เกี่ยวข้อง: ${e.related_students.map(x=>`<span>${esc(`แถว ${x.line} • ${x.student_no||'ไม่ระบุเลขประจำตัว'} • ${x.student_name||'ไม่ระบุชื่อ'}`)}</span>`).join('')}</div>`:'';
   return `<li class="import-issue" data-issue-index="${i}"><div class="import-issue-head"><strong>${esc(v.line)}</strong><span class="import-student-id">เลขประจำตัว: <strong>${esc(v.number)}</strong></span><span>ชื่อ: <strong>${esc(v.student)}</strong></span>${linked}</div>
-   <div class="import-issue-detail">⚠ ${esc(v.detail)}</div>${related}</li>`;
+   <div class="import-issue-detail">${icon('warning')} ${esc(v.detail)}</div>${related}</li>`;
  }).join('');
  container.innerHTML=`<div class="card stack"><div class="row between"><h3>② ตัวอย่างการเปลี่ยนแปลง • ม.${data.room.grade}/${data.room.room_no}</h3><span class="tag ${summary.errors?'warning':''}">${summary.errors?'มีข้อผิดพลาด':'พร้อมยืนยัน'}</span></div>
  <div class="import-stats"><span class="tag">เพิ่ม ${summary.add}</span><span class="tag neutral">แก้ไข ${summary.update}</span><span class="tag neutral">ไม่เปลี่ยน ${summary.unchanged}</span><span class="tag warning">นำออก ${summary.archive}</span><span class="tag ${summary.errors?'warning':'neutral'}">ผิดพลาด ${summary.errors}</span></div>
  ${issues.length?`<section class="import-errors" aria-labelledby="import-errors-heading" role="region">
-  <div class="row between"><div><h4 id="import-errors-heading">⚠️ พบข้อผิดพลาด ${issues.length} รายการ</h4><p class="sub">ระบุแถว เลขประจำตัว และชื่อผู้เรียน เพื่อค้นหาและแก้ไขใน Excel ก่อนตรวจใหม่</p></div>
-  <button type="button" id="import-export-errors" class="btn small">⬇ ดาวน์โหลดรายการผิดพลาด (.csv)</button></div>
+  <div class="row between"><div><h4 id="import-errors-heading">${icon('warning')} พบข้อผิดพลาด ${issues.length} รายการ</h4><p class="sub">ระบุแถว เลขประจำตัว และชื่อผู้เรียน เพื่อค้นหาและแก้ไขใน Excel ก่อนตรวจใหม่</p></div>
+  <button type="button" id="import-export-errors" class="btn small">${icon('download')} ดาวน์โหลดรายการผิดพลาด (.csv)</button></div>
   <ol class="import-issue-list">${issueCards}</ol></section>`:''}
  <div class="row between import-table-toolbar"><strong>ตารางพรีวิว (${items.length} แถว)</strong><div class="actions">
   ${hasRowErrors?`<button class="btn small" id="import-filter-errors" type="button" aria-pressed="true">เฉพาะแถวที่ผิด (${items.filter(r=>r.action==='error').length})</button><button class="btn small" id="import-filter-all" type="button" aria-pressed="false">แสดงทั้งหมด (${items.length})</button>`:''}
  </div></div><p id="import-filter-label" class="sub" aria-live="polite"></p>
  <div class="table-wrap"><table class="data-table"><thead><tr><th>แถว</th><th>เลขประจำตัว</th><th>ชื่อ-นามสกุล</th><th>การดำเนินการ</th><th>รายละเอียด</th></tr></thead><tbody>${rows}</tbody></table></div>
- ${data.mode==='sync'?`<div class="sync-confirm"><h3>⚠️ โหมดซิงก์ทั้งห้อง</h3><p>นักเรียนที่ไม่อยู่ในไฟล์จำนวน <strong>${summary.archive}</strong> คน จะถูกนำออกจากรายการใช้งาน (ไม่ลบถาวร)</p>
+ ${data.mode==='sync'?`<div class="sync-confirm"><h3>${icon('warning')} โหมดซิงก์ทั้งห้อง</h3><p>นักเรียนที่ไม่อยู่ในไฟล์จำนวน <strong>${summary.archive}</strong> คน จะถูกนำออกจากรายการใช้งาน (ไม่ลบถาวร)</p>
  <label class="checkbox-inline"><input id="import-ack" type="checkbox"/> ยืนยันว่าได้ตรวจสอบรายชื่อที่จะนำออกทั้งหมดแล้ว</label>
  <label class="field"><span>พิมพ์รหัสห้อง <strong>${esc(data.room.id)}</strong> เพื่อยืนยัน</span><input id="import-confirm" autocomplete="off" placeholder="${esc(data.room.id)}"/></label></div>`:''}
  <div class="row between"><span class="sub">หากครูคนอื่นแก้ไขข้อมูลก่อนกดบันทึก ระบบจะให้พรีวิวใหม่ก่อน</span>
- <button class="btn primary" id="import-save" ${summary.errors?'disabled':''}>✅ ยืนยันและนำเข้าข้อมูล</button></div>
+ <button class="btn primary" id="import-save" ${summary.errors?'disabled':''}>${icon('check')} ยืนยันและนำเข้าข้อมูล</button></div>
  <div id="import-save-response" role="status" class="mini"></div>
  </div>`;
  if(issues.length){container.querySelector('#import-export-errors').onclick=()=>downloadImportErrors(data);
@@ -523,7 +525,7 @@ function renderClubImport(){
  const history=(state.clubImportHistory||[]).map(x=>`<tr><td>${esc(new Date(x.created_at).toLocaleString('th-TH'))}</td><td>${esc(x.club_name)}</td><td>${x.mode==='sync'?'ซิงก์':'เพิ่ม/ย้าย'}</td><td>${x.added}/${x.moved}/${x.removed}</td><td>${esc(x.actor)}</td></tr>`).join('');
  shell(`${title('นำเข้าสมาชิกชุมนุม','เพิ่ม/ย้ายสมาชิกโดยใช้เลขประจำตัวเดิมจากทะเบียน ไม่สร้างนักเรียนใหม่')}
  <section class="card stack import-panel">
- <div class="row between"><h3>① เลือกชุมนุมและไฟล์สมาชิก</h3><a class="btn" href="/templates/SchoolHub_Club_Members_v1.5.xlsx" download>⬇ ดาวน์โหลดแบบฟอร์มชุมนุม (.xlsx)</a></div>
+ <div class="row between"><h3>① เลือกชุมนุมและไฟล์สมาชิก</h3><a class="btn" href="/templates/SchoolHub_Club_Members_v1.5.xlsx" download>${icon('download')} ดาวน์โหลดแบบฟอร์มชุมนุม (.xlsx)</a></div>
  <div class="warning-box mini">ใช้ไฟล์มาตรฐาน 2 คอลัมน์: เลขประจำตัวนักเรียน และ ชื่อ-นามสกุล (ตรวจสอบ) • อ่านไฟล์บนเครื่อง • ครั้งละไม่เกิน 120 คน • เมื่อย้ายชุมนุมจะบันทึกประวัติ</div>
  <div class="grid2"><label class="field"><span>ชุมนุมปลายทาง</span><select id="club-import-club">${clubs.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} (${c.members} คน${c.capacity?'/'+c.capacity:''})</option>`).join('')}</select></label>
  <label class="field"><span>วิธีกรอกข้อมูล</span><select id="club-import-source"><option value="file">เลือกไฟล์ Excel/CSV</option><option value="manual">พิมพ์เลขประจำตัวและชื่อโดยตรง</option></select></label>
@@ -532,7 +534,7 @@ function renderClubImport(){
  <label class="field"><span>เหตุผลประกอบ (จำเป็นเมื่อซิงก์หรืออนุญาตเกินโควตา)</span><input id="club-import-reason" maxlength="200" placeholder="เช่น ปรับทะเบียนชุมนุม ปีการศึกษา 2569"/></label></div>
  ${allAdmin()?'<label class="checkbox-inline"><input type="checkbox" id="club-import-override"> Admin: อนุญาตสมาชิกเกินโควตา</label><p class="reason-help">หากอนุญาตเกินโควตาต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร</p>':''}
  <div id="club-import-manual-wrap" class="manual-area" hidden><h4>พิมพ์สมาชิกชุมนุม (สูงสุด 120 คน)</h4><div id="club-import-manual-rows" class="manual-rows"></div><button type="button" class="btn" id="club-import-manual-add">+ เพิ่มแถว</button></div>
- <div class="actions"><button class="btn primary" id="club-import-preview">🔎 ตรวจสอบข้อมูลก่อนนำเข้า</button><button class="btn" id="club-import-export">⬇ ส่งออกรายชื่อชุมนุม (.csv)</button></div>
+ <div class="actions"><button class="btn primary" id="club-import-preview">${icon('search')} ตรวจสอบข้อมูลก่อนนำเข้า</button><button class="btn" id="club-import-export">${icon('download')} ส่งออกรายชื่อชุมนุม (.csv)</button></div>
  <p class="sub" id="club-import-feedback" role="status"></p><div id="club-import-result" hidden></div></section>
  <section class="section card stack"><h3>ประวัติการนำเข้าชุมนุม (30 รายการล่าสุด)</h3>${table(['เวลา','ชุมนุม','โหมด','เพิ่ม/ย้าย/ถอน','ผู้ดำเนินการ'],history)}</section>`);
  const $=id=>root.querySelector('#'+id);
@@ -562,12 +564,12 @@ function renderClubImportPreview(plan){
  const issues=plan.errors||[],rows=plan.items||[];
  el.innerHTML=`<div class="card stack"><div class="row between"><h3>② ตรวจสอบข้อมูล • ${esc(plan.club.name)}</h3><span class="tag ${issues.length?'warning':''}">${issues.length?'พบข้อผิดพลาด':'พร้อมยืนยัน'}</span></div>
  <div class="import-stats"><span class="tag">เพิ่ม ${plan.summary.add}</span><span class="tag">ย้าย ${plan.summary.move}</span><span class="tag warning">ถอน ${plan.summary.remove}</span><span class="tag neutral">ไม่เปลี่ยน ${plan.summary.unchanged}</span><span class="tag warning">ผิดพลาด ${plan.summary.errors}</span></div>
- ${issues.length?`<div class="import-errors"><h4>⚠️ รายการที่ต้องแก้ ${issues.length}</h4><ol class="import-issue-list">${issues.map(x=>`<li class="import-issue">แถว ${x.line||'ทั้งไฟล์'} • ${esc(x.student_no||'—')} • ${esc(x.student_name||'—')}<div class="import-issue-detail">${esc(x.detail)}</div></li>`).join('')}</ol></div>`:''}
+ ${issues.length?`<div class="import-errors"><h4>${icon('warning')} รายการที่ต้องแก้ ${issues.length}</h4><ol class="import-issue-list">${issues.map(x=>`<li class="import-issue">แถว ${x.line||'ทั้งไฟล์'} • ${esc(x.student_no||'—')} • ${esc(x.student_name||'—')}<div class="import-issue-detail">${esc(x.detail)}</div></li>`).join('')}</ol></div>`:''}
  <div class="table-wrap"><table class="data-table"><thead><tr><th>แถว</th><th>เลขประจำตัว</th><th>ชื่อ-นามสกุล</th><th>การเปลี่ยนแปลง</th><th>รายละเอียด</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.line||'—'}</td><td>${esc(x.student_no)}</td><td>${esc(x.student_name)}</td><td><span class="tag ${['remove','error'].includes(x.action)?'warning':''}">${actionLabel[x.action]}</span></td><td>${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>
- ${plan.mode==='sync'?`<div class="sync-confirm"><h3>⚠️ ยืนยันการซิงก์ชุมนุม</h3><p>ระบบจะถอนนักเรียน ${plan.summary.remove} คนที่ไม่ได้อยู่ในไฟล์ออกจากชุมนุม (นักเรียนยังอยู่ในทะเบียน)</p>
+ ${plan.mode==='sync'?`<div class="sync-confirm"><h3>${icon('warning')} ยืนยันการซิงก์ชุมนุม</h3><p>ระบบจะถอนนักเรียน ${plan.summary.remove} คนที่ไม่ได้อยู่ในไฟล์ออกจากชุมนุม (นักเรียนยังอยู่ในทะเบียน)</p>
  <label class="checkbox-inline"><input type="checkbox" id="club-import-ack"> ตรวจสอบรายชื่อทั้งหมดแล้ว</label>
  <label class="field"><span>พิมพ์ชื่อชุมนุม <b>${esc(plan.club.name)}</b> เพื่อยืนยัน</span><input id="club-import-confirm" autocomplete="off"></label></div>`:''}
- <button class="btn primary" id="club-import-save" ${issues.length?'disabled':''}>✅ ยืนยันการนำเข้าสมาชิกชุมนุม</button><p class="sub" id="club-import-result-text" role="status"></p></div>`;
+ <button class="btn primary" id="club-import-save" ${issues.length?'disabled':''}>${icon('check')} ยืนยันการนำเข้าสมาชิกชุมนุม</button><p class="sub" id="club-import-result-text" role="status"></p></div>`;
  el.querySelector('#club-import-save').onclick=async()=>{
   const button=el.querySelector('#club-import-save'),draft=state.clubImportDraft;if(!draft)return;
   if(plan.mode==='sync' && (!el.querySelector('#club-import-ack').checked || el.querySelector('#club-import-confirm').value.trim()!==plan.club.name)){
@@ -629,8 +631,8 @@ async function showUnifiedAttendance(kind){
  </div>
  <div class="attendance-toolbar actions">
  <button id="attendance-open" class="btn primary" type="button">เปิดรายชื่อวันที่เลือก</button>
- <button id="attendance-download" class="btn" type="button">⬇ ดาวน์โหลดใบเช็กชื่อ (.xlsx)</button>
- <button id="attendance-download-blank" class="btn" type="button">⬇ ฟอร์มเปล่า</button>
+ <button id="attendance-download" class="btn" type="button">${icon('download')} ดาวน์โหลดใบเช็กชื่อ (.xlsx)</button>
+ <button id="attendance-download-blank" class="btn" type="button">${icon('download')} ฟอร์มเปล่า</button>
  <span class="tag neutral">นักเรียน ${data.items.length} คน</span></div>
  <p id="attendance-download-result" class="sub" role="status" aria-live="polite">ดาวน์โหลดแบบฟอร์มตามประเภทกิจกรรมที่เลือก</p>
  <div class="row" id="attendance-counts"><strong>สรุปสถานะ:</strong>${attendanceSummary(data.counts)}</div>
@@ -682,7 +684,7 @@ async function showUnifiedAttendance(kind){
      const term=Number(config.term),formKind=kind==='room'?'room':kind;
      const formData=await api(`forms/data?kind=${formKind}&id=${encodeURIComponent(selected)}&term=${term}`);
      const activity=kind==='room'?`เช็กชื่อตามห้อง ${formData.label}`:kind==='community'?`บำเพ็ญประโยชน์ ${formData.label}`:formData.label;
-     if(kind!=='room'){const report=await api(`books?kind=${kind}&id=${encodeURIComponent(selected)}&year=${formData.year}&term=${term}`);const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.9.7');if(blank)report.students=[];const files=await buildBookWorkbooks(report,report.details,activityLabels[kind],'assessment');await downloadAssessmentFiles(files);status.textContent='สร้างแบบประเมิน'+activityLabels[kind]+'แล้ว';return;}
+     if(kind!=='room'){const report=await api(`books?kind=${kind}&id=${encodeURIComponent(selected)}&year=${formData.year}&term=${term}`);const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.9.9');if(blank)report.students=[];const files=await buildBookWorkbooks(report,report.details,activityLabels[kind],'assessment');await downloadAssessmentFiles(files);status.textContent='สร้างแบบประเมิน'+activityLabels[kind]+'แล้ว';return;}
      const result=await buildActivityForms({kind:formKind,term,year:Number(formData.year),activity,startDate:'',
        students:blank?[]:formData.students,sessions:blank?[]:formData.sessions,sessionCount:blank?0:formData.sessionCount||0});
      const link=document.createElement('a'),url=URL.createObjectURL(result.blob);
@@ -715,7 +717,7 @@ function renderForms(){
  <label class="field"><span>วันที่เริ่มกิจกรรม (ไม่บังคับ; ใช้ทำหัวตาราง 20 สัปดาห์)</span><input id="form-start" type="date"></label>
  <label class="field" id="form-other-wrap"><span>ชื่อกิจกรรมอื่น ๆ</span><input id="form-other-name" maxlength="80" placeholder="ระบุชื่อกิจกรรมอื่น"></label>
  </div><p class="sub">หนึ่งหน้ารองรับรายชื่อ 41 คน ถ้ามีมากกว่านั้น ระบบจะจัดเป็นหลายไฟล์ Excel ภายใน ZIP โดยไม่ตัดรายชื่อทิ้ง</p>
- <div class="actions"><button id="form-download" class="btn primary">⬇ ดาวน์โหลดแบบฟอร์ม Excel</button><a class="btn" href="/templates/SchoolHub_Attendance_2_69_Original.xlsx" download>ดูไฟล์ต้นฉบับ</a></div>
+ <div class="actions"><button id="form-download" class="btn primary">${icon('download')} ดาวน์โหลดแบบฟอร์ม Excel</button><a class="btn" href="/templates/SchoolHub_Attendance_2_69_Original.xlsx" download>ดูไฟล์ต้นฉบับ</a></div>
  <p id="form-result" class="sub" role="status" aria-live="polite"></p>
  </section>`);
  const $=id=>root.querySelector('#'+id);
@@ -747,7 +749,7 @@ async function showCalendar(){if(!allAdmin()){state.tab='dashboard';return loadT
  <section class="card stack"><div class="grid2"><label class="field"><span>ปีการศึกษา</span><select id="cal-year">${yearOptions(year)}</select></label><label class="field"><span>ภาคเรียน</span><select id="cal-term">${termOptions(term)}</select></label></div><div class="banner">วันหยุด วันสอบ และปิดภาคเรียนจะนับมาเมื่อถึงวันที่กำหนด ไม่แก้ประวัติเช็กชื่อเดิม</div><div class="row"><label class="field"><span>วันเริ่มสัปดาห์ที่ 1</span><input id="cal-start" type="date" value="${esc(weeks[0].date)}"></label><button id="cal-fill" class="btn">เติมวันที่ทุก 7 วัน</button></div><form id="cal-form" class="stack"><div class="table-wrap"><table class="data-table"><thead><tr><th>สัปดาห์</th><th>วันที่</th><th>ประเภท</th><th>หมายเหตุ</th></tr></thead><tbody>${weeks.map((w,i)=>`<tr data-week="${i}"><td>${i+1}</td><td><input type="date" name="date" value="${esc(w.date)}" required></td><td><select name="type">${Object.entries(weekTypes).map(([v,label])=>`<option value="${v}" ${w.type===v?'selected':''}>${label}</option>`).join('')}</select></td><td><input name="note" maxlength="120" value="${esc(w.note)}"></td></tr>`).join('')}</tbody></table></div><button class="btn primary" type="submit">บันทึกปฏิทินกลาง</button></form></section>`);
  const q=id=>root.querySelector('#'+id);q('cal-year').onchange=q('cal-term').onchange=()=>{calendarSelection={year:Number(q('cal-year').value),term:Number(q('cal-term').value)};loadTab();};q('cal-fill').onclick=()=>{const d=q('cal-start').value;if(!d)return notify('กรุณาเลือกวันเริ่ม');root.querySelectorAll('[data-week]').forEach((row,i)=>{const date=new Date(d+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+7*i);row.querySelector('[name=date]').value=date.toISOString().slice(0,10);});};q('cal-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const rows=[...root.querySelectorAll('[data-week]')].map(row=>Object.fromEntries([...row.querySelectorAll('input,select')].map(x=>[x.name,x.value])));await post('calendar',{year,term,version:cal.version,weeks:rows});notify('บันทึกปฏิทินแล้ว');await loadTab();}catch(err){notify(err.message);button.disabled=false;}};}
 async function mountAssessmentOverview(host){if(!host)return;host.innerHTML=`<h3>ผลประเมินแยกตามห้องเรียน (80%)</h3><div class="grid3"><label class="field"><span>กิจกรรม</span><select id="ov-kind">${Object.entries(activityLabels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label class="field"><span>ปีการศึกษา</span><select id="ov-year">${yearOptions(yearChoices()[0]||2569)}</select></label><label class="field"><span>ภาคเรียน</span><select id="ov-term">${termOptions(2)}</select></label></div><div id="ov-results"></div>`;let token=0;const refresh=async()=>{const n=++token,out=host.querySelector('#ov-results');out.textContent='กำลังโหลดผลประเมิน…';try{const d=await api(`assessment/overview?kind=${host.querySelector('#ov-kind').value}&year=${host.querySelector('#ov-year').value}&term=${host.querySelector('#ov-term').value}`);if(n!==token)return;out.innerHTML=(d.configured?'':'<p class="warning-box">ยังไม่ได้ตั้งปฏิทิน 20 สัปดาห์ จึงยังไม่ประเมิน</p>')+table(['ห้อง','ทั้งหมด','ผ่าน','ไม่ผ่าน','รอประเมิน'],d.items.map(r=>`<tr><td>ม.${r.grade}/${r.room_no}</td><td>${r.total}</td><td><span class="tag">${r.passed}</span></td><td><span class="tag warning">${r.failed}</span></td><td>${r.pending}</td></tr>`).join(''));}catch(e){if(n===token)out.textContent=e.message;}};host.querySelectorAll('select').forEach(s=>s.onchange=refresh);await refresh();}
-async function downloadAssessmentFiles(files){if(files.length===1){downloadFile(files[0].blob,files[0].name);return;}const {packageZip,crc32}=await import('./form-xlsx.js?v=1.9.7');const entries=await Promise.all(files.map(async f=>{const packed=new Uint8Array(await f.blob.arrayBuffer());return {name:f.name,packed,method:0,crc:crc32(packed),plainSize:packed.length};}));downloadFile(packageZip(entries),'03_assessments.zip');}
+async function downloadAssessmentFiles(files){if(files.length===1){downloadFile(files[0].blob,files[0].name);return;}const {packageZip,crc32}=await import('./form-xlsx.js?v=1.9.9');const entries=await Promise.all(files.map(async f=>{const packed=new Uint8Array(await f.blob.arrayBuffer());return {name:f.name,packed,method:0,crc:crc32(packed),plainSize:packed.length};}));downloadFile(packageZip(entries),'03_assessments.zip');}
 const bookSelection={};const bookImages=new Map();
 async function showBook(kind,page){if(!activityLabels[kind])return;const label=activityLabels[kind],targets=kind==='club'?state.clubs.filter(c=>c.active):state.rooms.filter(r=>kind!=='scout'||r.grade<=3);if(!targets.length){shell(title(label,'ไม่มีข้อมูลในขอบเขตที่รับผิดชอบ'));return;}
  const selection=bookSelection[kind]||{id:targets[0].id,term:2};if(!targets.some(t=>t.id===selection.id))selection.id=targets[0].id;bookSelection[kind]=selection;const target=targets.find(t=>t.id===selection.id),year=target.year,term=selection.term,id=target.id,data=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`),d=data.details,military=isMilitaryClub(kind,data.label);
@@ -762,15 +764,15 @@ async function showBook(kind,page){if(!activityLabels[kind])return;const label=a
  ${page==='schedule'?`${field('place','สถานที่จัดกิจกรรม',d.place||schoolName)}<div class="table-wrap"><table class="data-table"><thead><tr><th>สัปดาห์</th><th>วันที่</th><th>รายการปฏิบัติ</th><th>หมายเหตุ</th></tr></thead><tbody>${d.schedule.map((w,i)=>`<tr><td>${i+1}</td><td>${esc(data.calendar.weeks[i]?.date||'—')}<div class="mini">${esc(weekTypes[data.calendar.weeks[i]?.type]||'')}</div></td><td><input name="task${i}" maxlength="180" value="${esc(w.task)}"></td><td><input name="note${i}" maxlength="100" value="${esc(w.note)}"></td></tr>`).join('')}</tbody></table></div><button type="button" class="btn" id="book-part">ดาวน์โหลดตาราง (.xlsx)</button>`:''}
  ${page==='assessment'?`${military?'<div class="banner">ชุมนุมนักศึกษาวิชาทหาร: แบบประเมิน 3 ใบ (ปี 1, ปี 2, ปี 3) • ค่าเริ่มต้น ม.4/5/6 = ปี 1/2/3 กรุณาตรวจและแก้ชั้นปีจริงรายบุคคลก่อนบันทึก/ส่งออก</div>':'<div class="banner">แบบประเมินรวม 1 ใบ • ไม่แยกปี/รุ่นหรือระดับชั้น</div>'}<p class="sub">มา/สาย = 1 • ลา/ขาด = 0 • วันหยุด/สอบ/ปิดภาคเรียน = มา • ผ่าน 16/20 เมื่อครบข้อมูล 20 สัปดาห์</p>${table(['เลขที่','เลขประจำตัว','ชื่อ-นามสกุล','ชั้น',...(military?['ชั้นปี นศท.']:[]),'มา/สาย','บันทึกแล้ว','ผล'],data.students.map(s=>`<tr><td>${s.roll_no??'—'}</td><td>${esc(s.student_no)}</td><td>${esc(displayStudentName(s))}</td><td>ม.${s.grade}/${s.room_no}</td>${military?`<td><select name="militaryYear:${esc(s.id)}" aria-label="ชั้นปี นศท. ${esc(displayStudentName(s))}">${militaryYear(s,{})?'':'<option value="">ยังไม่ระบุ</option>'}${[1,2,3].map(y=>`<option value="${y}" ${militaryYear(s,d)===y?'selected':''}>ปี ${y}</option>`).join('')}</select></td>`:''}<td>${s.attended}/20</td><td>${s.recorded}/20</td><td>${esc(s.result)}</td></tr>`).join(''))}<button type="button" class="btn" id="book-part">ดาวน์โหลดแบบประเมิน ${military?'3 ใบ (.zip)':'(.xlsx)'}</button>`:''}
  ${page==='photos'?`<div id="book-collage"></div>${field('photoActivity','ชื่อกิจกรรมในหน้าภาพ',d.photoActivity||d.activity||data.label)}${field('photoDate','วันที่ทำกิจกรรม (วันเดียวหรือช่วงวันที่)',d.photoDate,35)}${field('place','สถานที่',d.place||schoolName)}${textarea('photoDetails','ลักษณะการทำกิจกรรมพอสังเขป',d.photoDetails,240)}<button type="button" id="book-part" class="btn">ดาวน์โหลดภาพประกอบ (.docx)</button><p class="sub">ภาพไม่ถูกส่งขึ้น D1 • เก็บชั่วคราวในแท็บนี้จนออกจากระบบหรือรีเฟรช</p>`:''}
- ${page==='export'?`<h3>ส่งออกเอกสารตามลำดับเล่ม</h3><p>1. หน้าปก Word → 2. ตารางกิจกรรม Excel → 3. แบบประเมิน Excel → 4. ภาพประกอบ Word</p><p class="sub">ผลประเมินและปฏิทินดึงจาก D1 ล่าสุด • ภาพที่เลือกไว้จะแสดงด้านล่าง</p><div id="book-collage"></div><div class="actions"><button type="button" id="book-export" class="btn primary">ดาวน์โหลดทั้งเล่ม ZIP (Word + Excel)</button><button type="button" id="book-export-pdf" class="btn primary">ดาวน์โหลดทั้งเล่ม PDF</button></div>${kind==='scout'?'<p class="warning-box">ยังไม่มีต้นฉบับลูกเสือเฉพาะประเภท • เอกสารใช้แม่แบบบำเพ็ญประโยชน์ที่ปรับชื่อเป็นลูกเสือ โปรดตรวจและอนุมัติก่อนใช้</p>':''}<p class="warning-box">ดาวน์โหลดได้แม้ข้อมูลยังไม่ครบ โดยระบบจะแจ้งเตือนก่อน • PDF สร้างในเบราว์เซอร์โดยอิงตำแหน่งตามแบบฟอร์มโรงเรียนมากขึ้น พร้อมโลโก้ครบ 2 จุดในหน้าปก • หากต้องการแบบต้นฉบับตรงทุกจุดที่สุด ให้ใช้ ZIP</p>`:''}
+ ${page==='export'?`<h3>ส่งออกเอกสารตามลำดับเล่ม</h3><p>1. หน้าปก Word → 2. ตารางกิจกรรม Excel → 3. แบบประเมิน Excel → 4. ภาพประกอบ Word</p><p class="sub">ผลประเมินและปฏิทินดึงจาก D1 ล่าสุด • ภาพที่เลือกไว้จะแสดงด้านล่าง</p><div id="book-collage"></div><div class="actions"><button type="button" id="book-export" class="btn primary">${icon('download')} ดาวน์โหลดทั้งเล่ม ZIP (Word + Excel)</button><button type="button" id="book-export-pdf" class="btn primary">${icon('download')} ดาวน์โหลดทั้งเล่ม PDF</button></div>${kind==='scout'?'<p class="warning-box">ยังไม่มีต้นฉบับลูกเสือเฉพาะประเภท • เอกสารใช้แม่แบบบำเพ็ญประโยชน์ที่ปรับชื่อเป็นลูกเสือ โปรดตรวจและอนุมัติก่อนใช้</p>':''}<p class="warning-box">ดาวน์โหลดได้แม้ข้อมูลยังไม่ครบ โดยระบบจะแจ้งเตือนก่อน • PDF สร้างในเบราว์เซอร์โดยอิงตำแหน่งตามแบบฟอร์มโรงเรียนมากขึ้น พร้อมโลโก้ครบ 2 จุดในหน้าปก • หากต้องการแบบต้นฉบับตรงทุกจุดที่สุด ให้ใช้ ZIP</p>`:''}
  ${page!=='export'?'<button type="submit" class="btn primary">บันทึกรายละเอียดลงระบบ</button>':''}<p role="status" id="book-msg" class="sub"></p></form>`);
  const q=id=>root.querySelector('#'+id),form=q('book-form');let image=()=>Promise.reject(Error('กรุณาแนบภาพ'));if(q('book-collage'))image=mountCollage(q('book-collage'),draft);
  function edited(){const vals=getForm(form),details={...d};for(const k of ['activity','advisor1','advisor2','advisorSign','activityHead','assessmentHead','deputyDirector','director','objectives','place','grouping','photoActivity','photoDate','photoDetails'])if(k in vals)details[k]=vals[k];if(page==='assessment'&&military){const overrides={...(d.militaryYears||{})};for(const student of data.students){const y=Number(vals['militaryYear:'+student.id]);if([1,2,3].includes(y)){if(y!==militaryYear(student,d))overrides[student.id]=y;}else delete overrides[student.id];}details.militaryYears=overrides;}if(page==='schedule')details.schedule=d.schedule.map((w,i)=>({task:vals['task'+i]||'',note:vals['note'+i]||''}));return details;}
  async function save(){const details=edited();const r=await post('books',{kind,id,year,term,version:data.version,details});data.version=r.version;Object.assign(d,details);return details;}
  q('book-target').onchange=q('book-term').onchange=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?')){q('book-target').value=id;q('book-term').value=String(term);return;}selection.id=q('book-target').value;selection.term=Number(q('book-term').value);loadTab();};root.querySelectorAll('[data-book-page]').forEach(b=>b.onclick=()=>{if(page!=='export'&&JSON.stringify(edited())!==JSON.stringify(d)&&!confirm('ยังไม่ได้บันทึกรายละเอียด ต้องการเปลี่ยนหน้าหรือไม่?'))return;state.tab=`book-${kind}-${b.dataset.bookPage}`;loadTab();});
  form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('[type=submit]');b.disabled=true;try{await save();q('book-msg').textContent='บันทึกเรียบร้อย';}catch(err){q('book-msg').textContent=err.message;}finally{b.disabled=false;}};
- if(q('book-part'))q('book-part').onclick=async()=>{const b=q('book-part');b.disabled=true;try{const details=edited();if(page==='cover')downloadFile(await coverDoc(data,details),'01_cover.docx');if(page==='photos'){if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองใหม่');if(!draft.images.length&&!confirm('ยังไม่ได้แนบภาพ ต้องการดาวน์โหลดหน้าภาพประกอบเปล่าหรือไม่?'))return;downloadFile(await photoDoc(data,details,draft.images.length?await image():null),'04_photos.docx');}if(page==='schedule'||page==='assessment'){const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.9.7');const files=await buildBookWorkbooks(data,details,label,page);await downloadAssessmentFiles(files);}q('book-msg').textContent='สร้างเอกสารแล้ว';}catch(e){q('book-msg').textContent=e.message;}finally{b.disabled=false;}};
- if(q('book-export')){const buttons=[q('book-export'),q('book-export-pdf')],msg=q('book-msg');let busy=false;const run=async(pdf)=>{if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);try{if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองดาวน์โหลดอีกครั้งหลังอ่านภาพเสร็จ');msg.textContent='กำลังตรวจสอบข้อมูลล่าสุด…';const fresh=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`);const warnings=bookWarnings(fresh,fresh.details,draft.images.length);if(warnings.length&&!confirm('ข้อมูลยังไม่ครบ:\n• '+warnings.join('\n• ')+'\n\nต้องการดาวน์โหลดทั้งเล่มต่อหรือไม่?')){msg.textContent='ยกเลิกการดาวน์โหลด';return;}msg.textContent='กำลังสร้างเอกสารทั้งเล่ม…';const photo=draft.images.length?await image():null;const blob=pdf?await (await import('./book-pdf.js?v=1.9.7')).exportBookPdf(fresh,fresh.details,photo):await exportBook(fresh,fresh.details,photo);downloadFile(blob,`SchoolHub_${kind}_${year}_T${term}_book.${pdf?'pdf':'zip'}`);msg.textContent='สร้างเอกสารทั้งเล่มแล้ว';}catch(e){msg.textContent='ดาวน์โหลดไม่สำเร็จ: '+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);}};buttons[0].onclick=()=>run(false);buttons[1].onclick=()=>run(true);}
+ if(q('book-part'))q('book-part').onclick=async()=>{const b=q('book-part');b.disabled=true;try{const details=edited();if(page==='cover')downloadFile(await coverDoc(data,details),'01_cover.docx');if(page==='photos'){if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองใหม่');if(!draft.images.length&&!confirm('ยังไม่ได้แนบภาพ ต้องการดาวน์โหลดหน้าภาพประกอบเปล่าหรือไม่?'))return;downloadFile(await photoDoc(data,details,draft.images.length?await image():null),'04_photos.docx');}if(page==='schedule'||page==='assessment'){const {buildBookWorkbooks}=await import('./form-xlsx.js?v=1.9.9');const files=await buildBookWorkbooks(data,details,label,page);await downloadAssessmentFiles(files);}q('book-msg').textContent='สร้างเอกสารแล้ว';}catch(e){q('book-msg').textContent=e.message;}finally{b.disabled=false;}};
+ if(q('book-export')){const buttons=[q('book-export'),q('book-export-pdf')],msg=q('book-msg');let busy=false;const run=async(pdf)=>{if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);try{if(draft.pending)throw Error('กำลังอ่านภาพ กรุณาลองดาวน์โหลดอีกครั้งหลังอ่านภาพเสร็จ');msg.textContent='กำลังตรวจสอบข้อมูลล่าสุด…';const fresh=await api(`books?kind=${kind}&id=${encodeURIComponent(id)}&year=${year}&term=${term}`);const warnings=bookWarnings(fresh,fresh.details,draft.images.length);if(warnings.length&&!confirm('ข้อมูลยังไม่ครบ:\n• '+warnings.join('\n• ')+'\n\nต้องการดาวน์โหลดทั้งเล่มต่อหรือไม่?')){msg.textContent='ยกเลิกการดาวน์โหลด';return;}msg.textContent='กำลังสร้างเอกสารทั้งเล่ม…';const photo=draft.images.length?await image():null;const blob=pdf?await (await import('./book-pdf.js?v=1.9.9')).exportBookPdf(fresh,fresh.details,photo):await exportBook(fresh,fresh.details,photo);downloadFile(blob,`SchoolHub_${kind}_${year}_T${term}_book.${pdf?'pdf':'zip'}`);msg.textContent='สร้างเอกสารทั้งเล่มแล้ว';}catch(e){msg.textContent='ดาวน์โหลดไม่สำเร็จ: '+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);}};buttons[0].onclick=()=>run(false);buttons[1].onclick=()=>run(true);}
 }
 async function loadTab(reload=false){if(!state.user)return;
  loading();try{

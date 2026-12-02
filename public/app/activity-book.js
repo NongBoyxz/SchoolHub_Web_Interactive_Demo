@@ -1,7 +1,8 @@
-// SchoolHub v1.9.7 — official-template activity book exports; all photographs stay on the device.
-import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.7';
-import {createPhotoDocx,detectImageFormat} from './photo-report.js?v=1.9.7';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.7';
+import {icon} from './icons.js?v=1.9.9';
+// SchoolHub v1.9.9 — official-template activity book exports; all photographs stay on the device.
+import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.9';
+import {createPhotoDocx,detectImageFormat} from './photo-report.js?v=1.9.9';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.9';
 const enc=new TextEncoder(),dec=new TextDecoder();
 export const activityLabels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -64,22 +65,22 @@ export async function appendCollageFiles(images,files,decode=imageFromFile){
  return result;
 }
 export function mountCollage(host,draft){
- host.innerHTML=`<div data-drop style="border:2px dashed #9db9c9;border-radius:12px;padding:18px;text-align:center;background:#f6fafc;margin-bottom:10px">
- <strong>ลากไฟล์ภาพมาวางที่นี่ หรือกดเลือกภาพ</strong>
- <p class="sub" style="margin:6px 0">เพิ่มทีละภาพหรือหลายภาพพร้อมกัน • JPG / PNG / WebP / HEIC (ถ้าเครื่องรองรับ) • ไม่เกิน 30 MB/ภาพ</p>
- <label class="btn primary" data-add style="position:relative;display:inline-flex;overflow:hidden;cursor:pointer"><span data-add-text>+ เพิ่มภาพ</span><input type="file" multiple accept="image/*,.heic,.heif" aria-label="เพิ่มภาพกิจกรรม" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0"></label> <strong data-count aria-live="polite">0 / 4 ภาพ</strong><label class="field" data-layout-wrap style="display:none;margin:10px auto 0;max-width:360px"><span>รูปแบบการแบ่งช่องภาพ</span><select data-layout></select></label>
-
+ host.classList.add('collage-editor');
+ const pickerId='collage-file-'+Math.random().toString(36).slice(2);
+ host.innerHTML=`<div data-drop class="collage-drop">
+ <strong>ลากไฟล์ภาพมาวางที่นี่ หรือกดเพิ่มภาพ</strong>
+ <p class="sub">เพิ่มทีละภาพหรือหลายภาพพร้อมกัน • JPG / PNG / WebP / HEIC (ถ้าเครื่องรองรับ) • ไม่เกิน 30 MB/ภาพ</p>
+ <div class="collage-upload-row"><input id="${pickerId}" class="collage-native-picker" type="file" multiple accept="image/*,.heic,.heif" aria-label="เพิ่มภาพกิจกรรม"><label for="${pickerId}" class="btn primary collage-add" data-add>${icon('plus')}<span data-add-text>เพิ่มภาพ</span></label><strong data-count aria-live="polite">0 / 4 ภาพ</strong></div>
  </div>
- <p role="status" aria-live="polite" class="sub" data-message style="white-space:pre-line;overflow-wrap:anywhere"></p>
- <p class="sub">ลากภาพเพื่อจัดตำแหน่ง • หมุนล้อเมาส์เพื่อซูมตรงจุดที่ชี้ • มือถือใช้สองนิ้วถ่างหรือหุบเพื่อซูม</p>
- <div data-tools style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0" hidden>
- <div data-pick style="display:flex;flex-wrap:wrap;gap:5px" aria-label="เลือกภาพ"></div>
- <button type="button" class="btn" data-zoom-out aria-label="ซูมออก">−</button>
- <button type="button" class="btn" data-zoom-in aria-label="ซูมเข้า">+</button>
- <button type="button" class="btn" data-reset>คืนค่าภาพนี้</button>
- <button type="button" class="btn" data-remove>ลบภาพที่เลือก</button>
- <button type="button" class="btn crop-scroll-toggle" data-scroll aria-pressed="false">เลื่อนหน้าแทนปรับภาพ</button><span data-scale class="sub" aria-live="polite"></span></div>
- <canvas width="1200" height="900" tabindex="0" aria-label="พรีวิวภาพกิจกรรม ลากเพื่อเลื่อน หมุนล้อหรือกดบวกและลบเพื่อซูม ใช้ลูกศรเพื่อเลื่อนภาพที่เลือก" style="width:100%;height:auto;max-width:700px;display:block;outline:1px solid #9db9c9;user-select:none;touch-action:auto"></canvas>`;
+ <p role="status" aria-live="polite" class="sub collage-message" data-message></p>
+ <label class="field collage-layout" data-layout-wrap hidden><span>รูปแบบการแบ่งช่องภาพ</span><select data-layout></select></label>
+ <div class="collage-tools" data-tools hidden>
+ <div class="collage-pick" data-pick aria-label="เลือกภาพ"></div>
+ <div class="collage-adjust"><span data-scale class="collage-scale" aria-live="polite"></span><button type="button" class="btn" data-zoom-out aria-label="ซูมออก">${icon('zoomOut')}</button><button type="button" class="btn" data-zoom-in aria-label="ซูมเข้า">${icon('zoomIn')}</button></div>
+ <div class="collage-actions"><button type="button" class="btn" data-reset>${icon('reset')} คืนค่าภาพ</button><button type="button" class="btn collage-remove" data-remove>${icon('trash')} ลบภาพที่เลือก</button><button type="button" class="btn crop-scroll-toggle" data-scroll aria-pressed="false">${icon('move')} <span data-scroll-text>เลื่อนหน้าแทนปรับภาพ</span></button></div>
+ <p class="sub collage-help">ลากภาพเพื่อจัดตำแหน่ง • หมุนล้อเมาส์หรือใช้สองนิ้วเพื่อซูม</p></div>
+ <div class="collage-empty" data-empty>ยังไม่ได้แนบภาพกิจกรรม</div>
+ <canvas width="1200" height="900" tabindex="0" aria-label="พรีวิวภาพกิจกรรม ลากเพื่อเลื่อน หมุนล้อหรือกดบวกและลบเพื่อซูม ใช้ลูกศรเพื่อเลื่อนภาพที่เลือก" hidden></canvas>`;
  const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d'),msg=host.querySelector('[data-message]'),tools=host.querySelector('[data-tools]'),pick=host.querySelector('[data-pick]'),scale=host.querySelector('[data-scale]');
  const input=host.querySelector('input[type=file]'),add=host.querySelector('[data-add]'),count=host.querySelector('[data-count]'),drop=host.querySelector('[data-drop]'),remove=host.querySelector('[data-remove]');
  const layoutWrap=host.querySelector('[data-layout-wrap]'),layoutSelect=host.querySelector('[data-layout]');
@@ -101,16 +102,16 @@ export function mountCollage(host,draft){
  function scheduleDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  const gestures=bindCropGestures(canvas,{tiles,photos:()=>scrollMode?[]:draft.images,change:scheduleDraw,select});
  const scrollButton=host.querySelector('[data-scroll]');
- function syncScroll(){canvas.style.touchAction=draft.images.length&&!scrollMode?'none':'auto';canvas.style.cursor=draft.images.length&&!scrollMode?'grab':'default';scrollButton.setAttribute('aria-pressed',String(scrollMode));scrollButton.textContent=scrollMode?'กลับไปปรับภาพ':'เลื่อนหน้าแทนปรับภาพ';}
+ function syncScroll(){canvas.style.touchAction=draft.images.length&&!scrollMode?'none':'auto';canvas.style.cursor=draft.images.length&&!scrollMode?'grab':'default';scrollButton.setAttribute('aria-pressed',String(scrollMode));scrollButton.querySelector('[data-scroll-text]').textContent=scrollMode?'กลับไปปรับภาพ':'เลื่อนหน้าแทนปรับภาพ';}
  scrollButton.onclick=()=>{gestures.clear();scrollMode=!scrollMode;syncScroll();};
  function controls(){
   selected=Math.min(selected,Math.max(0,draft.images.length-1));
   const full=draft.images.length>=MAX_COLLAGE_IMAGES,busy=Boolean(draft.pending);
   const choices=layoutChoices(draft.images.length);
-  if(choices.length){const current=ensureLayout(draft);layoutWrap.style.display='block';layoutSelect.innerHTML=choices.map(choice=>`<option value="${choice.value}" ${choice.value===current?'selected':''}>${choice.label}</option>`).join('');layoutSelect.disabled=busy;}else{layoutWrap.style.display='none';layoutSelect.innerHTML='';delete draft.layout;}
+  if(choices.length){const current=ensureLayout(draft);layoutWrap.hidden=false;layoutSelect.innerHTML=choices.map(choice=>`<option value="${choice.value}" ${choice.value===current?'selected':''}>${choice.label}</option>`).join('');layoutSelect.disabled=busy;}else{layoutWrap.hidden=true;layoutSelect.innerHTML='';delete draft.layout;}
   count.textContent=`${draft.images.length} / ${MAX_COLLAGE_IMAGES} ภาพ`;
-  input.disabled=full||busy;add.setAttribute('aria-disabled',String(full||busy));host.querySelector('[data-add-text]').textContent=busy?'กำลังอ่านภาพ…':full?'ครบ 4 ภาพแล้ว':'+ เพิ่มภาพ';remove.disabled=busy;
-  tools.hidden=!draft.images.length;tools.style.display=draft.images.length?'flex':'none';
+  input.disabled=full||busy;add.setAttribute('aria-disabled',String(full||busy));host.querySelector('[data-add-text]').textContent=busy?'กำลังอ่านภาพ…':full?'ครบ 4 ภาพแล้ว':'เพิ่มภาพ';remove.disabled=busy;
+  tools.hidden=!draft.images.length;canvas.hidden=!draft.images.length;host.querySelector('[data-empty]').hidden=Boolean(draft.images.length);
   syncScroll();
   pick.innerHTML=draft.images.map((_,i)=>`<button type="button" class="btn" data-image="${i}">ภาพ ${i+1}</button>`).join('');
   pick.querySelectorAll('button').forEach(b=>{b.title=draft.images[Number(b.dataset.image)].name||'';b.onclick=()=>{select(Number(b.dataset.image));draw();};});
@@ -168,4 +169,4 @@ export function bookWarnings(data,d,imageCount){const warnings=[];
 }
 async function blankPhoto(){const c=document.createElement('canvas');c.width=1200;c.height=900;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้าภาพเปล่าไม่ได้')),'image/jpeg',.92));}
 export async function photoDoc(data,d,imageBlob){if(!imageBlob)imageBlob=await blankPhoto();const result=await createPhotoDocx({kind:data.kind==='scout'?'scout':data.kind,imageBlob,activity:d.photoActivity||d.activity||data.label,date:d.photoDate,place:d.place,details:d.photoDetails,advisor1:d.advisor1,advisor2:d.advisor2});return result.blob;}
-export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.7\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
+export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.9\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}

@@ -1,3 +1,10 @@
+## 1.9.9 — Minimal SVG icons and adaptive student names
+
+- PDF reduces only overflowing first-name and surname cells; base size 14 pt.
+- XLSX uses the original 14 pt name font with shrink-to-fit; cover signer typography unchanged.
+- Original neutral monochrome SVG icons replace pictographic emoji across navigation, dashboard, actions and photo tools.
+- No database migration.
+
 ## 1.9.7 — PDF font and iPhone photo picker
 
 - PDF uses existing embedded TH SarabunPSK font at runtime, adjusts cover and other document typography and positions.
@@ -145,3 +152,10 @@ Authenticated form-data endpoints enforce homeroom / adviser scope server-side. 
 - Whole-book ZIP and PDF downloads use the latest authorized report and warn/confirm if the calendar, results, details, or images are incomplete. Unknown dates, marks, totals without recorded marks and pending pass/fail remain blank. Blank photos use a white JPEG in the existing photo template.
 - Direct PDF is generated locally as 216-dpi image pages (A4 portrait for cover/schedule/photos and landscape for assessment); it is not a pixel-exact Office conversion and text is not searchable. Large rosters paginate without losing names. Military year grouping remains 3 separate groups; unidentified military years must be corrected rather than guessed.
 - No schema changes. Actual uploaded attendance workbook was used for browser tests but not included in the patch. Photo DOCX template was unavailable in the partial source, so ZIP photo tests used a fixture matching its placeholder contract. No live D1 or Cloudflare deployment tests.
+
+## 1.9.8 — Uniform typography and photo toolbar
+- Fix overlapping native file picker; dedicated associated label, scoped CSS, grouped touch controls, compact empty state.
+- Preserve 1–4 images, layout selection, pan, zoom, delete and iPhone decoding from v1.9.7.
+- PDF assessment names use fixed 14 pt and variable-height rows with pagination. Cover signers use fixed 16 pt; long names wrap. Word cover template already uses 16 pt.
+- XLSX assessment name cells use original TH SarabunPSK regular 14 pt, with wrap enabled and shrink disabled; keep original borders and fills.
+- No database migration. Browser QA uses fixture data and representative base CSS, not deployed site or physical iOS.

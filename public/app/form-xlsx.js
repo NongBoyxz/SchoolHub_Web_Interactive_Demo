@@ -1,4 +1,4 @@
-import {assessmentGroups} from './assessment-policy.js?v=1.9.7';
+import {assessmentGroups} from './assessment-policy.js?v=1.9.9';
 // SchoolHub v1.6: fill the official workbook *on-device* while retaining its XLSX styles,
 // merges, print settings, worksheets, and relationships. No CDN or student data in assets.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8');
@@ -57,7 +57,7 @@ function packageZip(entries){
  return new Blob([...sections,...index,end],{type:'application/zip'});
 }
 function updateEntry(entry,content){const bytes=enc.encode(content);return {...entry,method:0,crc:crc32(bytes),plainSize:bytes.length,packed:bytes};}
-function patchCells(xml,updates,bookPage=null){
+function patchCells(xml,updates,bookPage=null,nameStyles=null){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.getElementsByTagName('parsererror').length)throw Error('แบบฟอร์มต้นฉบับมี XML ที่ไม่ถูกต้อง');
  const ns=doc.documentElement.namespaceURI,data=doc.getElementsByTagNameNS(ns,'sheetData')[0];
@@ -106,6 +106,12 @@ function patchCells(xml,updates,bookPage=null){
    if(bookPage==='assessment'){
     for(const c of doc.getElementsByTagNameNS(ns,'c')){const ref=c.getAttribute('r')||'',m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m)continue;const col=colNo(m[1]),row=Number(m[2]);if(row===4&&col>=7&&col<=26)c.setAttribute('s','6');if(row>=5&&row<=lastRow&&col>=7&&col<=26)c.setAttribute('s','7');}
     for(const col of doc.getElementsByTagNameNS(ns,'col')){const min=Number(col.getAttribute('min')),max=Number(col.getAttribute('max'));if(min===2)col.setAttribute('width','4');if(min===3)col.setAttribute('width','9');if(min===4)col.setAttribute('width','24');if(min===5)col.setAttribute('width','23');if(min===6)col.setAttribute('width','6');if(min>=7&&max<=26)col.setAttribute('width','3.2');if(min===27)col.setAttribute('width','10');if(min>=28&&max<=32)col.setAttribute('width','3.2');if(min===33)col.setAttribute('width','8');if(min===34)col.setAttribute('width','11');}
+    // Every name cell starts at 14 pt; Excel/Calc may shrink overflowing names only.
+    if(nameStyles)for(let n=5;n<=lastRow;n++){
+     const row=rows.get(n);if(!row)continue;
+     for(const col of ['D','E']){const cell=[...row.children].find(c=>c.getAttribute('r')===col+n);if(cell){const id=Number(cell.getAttribute('s')||0);cell.setAttribute('s',String(nameStyles[id]??nameStyles[0]));}}
+     if(updates['D'+n]||updates['E'+n]){row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht')||0),18)));row.setAttribute('customHeight','1');}
+    }
     const dateRow=rows.get(4);if(dateRow){dateRow.setAttribute('ht','66');dateRow.setAttribute('customHeight','1');}
    }else{
     const cols=doc.getElementsByTagNameNS(ns,'cols')[0];
@@ -227,13 +233,17 @@ async function buildSingle(archive,opts,page,index,total){
  if(!book&&kind==='community')chosen.AJ6='ม=มา ส=สาย ล=ลา ข=ขาด (ช่องว่าง=ยังไม่ระบุ)';
  else if(!book) changes['xl/worksheets/sheet2.xml'].AJ6='ช่องว่าง = ยังไม่มีข้อมูลเช็กชื่อ';
  const result=[];
+ // Clone all cell styles once, preserving borders/fills; use the regular TH SarabunPSK 14pt font from the original workbook.
+ const styleEntry=archive.find(e=>e.name==='xl/styles.xml');if(!styleEntry)throw Error('ไม่พบรูปแบบเซลล์ในแม่แบบ');
+ const styleDoc=new DOMParser().parseFromString(dec.decode(await uncompressed(styleEntry)),'application/xml'),ns=styleDoc.documentElement.namespaceURI,styles=styleDoc.getElementsByTagNameNS(ns,'cellXfs')[0],fonts=styleDoc.getElementsByTagNameNS(ns,'fonts')[0];
+ const fontId=[...fonts.children].findIndex(f=>f.getElementsByTagNameNS(ns,'name')[0]?.getAttribute('val')==='TH SarabunPSK'&&f.getElementsByTagNameNS(ns,'sz')[0]?.getAttribute('val')==='14'&&!f.getElementsByTagNameNS(ns,'b').length&&!f.getElementsByTagNameNS(ns,'i').length);
+ if(fontId<0)throw Error('ไม่พบฟอนต์รายชื่อ 14 pt ในแม่แบบ');
+ if(book)for(const i of [49,50,51,55,56]){const style=styles.children[i];if(!style)continue;let align=style.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=styleDoc.createElementNS(ns,'alignment');style.append(align);}align.setAttribute('wrapText','1');align.setAttribute('vertical','center');style.setAttribute('applyAlignment','1');}
+ const nameStyles=[...styles.children].map(style=>{const clone=style.cloneNode(true);clone.setAttribute('fontId',String(fontId));clone.setAttribute('applyFont','1');clone.setAttribute('applyAlignment','1');let align=clone.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=styleDoc.createElementNS(ns,'alignment');clone.insertBefore(align,clone.firstChild);}align.setAttribute('horizontal','left');align.setAttribute('vertical','center');align.setAttribute('wrapText','0');align.setAttribute('shrinkToFit','1');align.removeAttribute('textRotation');align.removeAttribute('indent');const id=styles.children.length;styles.append(clone);return id;});styles.setAttribute('count',String(styles.children.length));
  for(const entry of archive){
-  const edits=changes[entry.name];
-  if(!edits){
-   if(book&&entry.name==='xl/styles.xml'){const doc=new DOMParser().parseFromString(dec.decode(await uncompressed(entry)),'application/xml'),ns=doc.documentElement.namespaceURI,styles=doc.getElementsByTagNameNS(ns,'cellXfs')[0];for(const i of [49,50,51,55,56]){const style=styles.children[i];if(!style)continue;let align=style.getElementsByTagNameNS(ns,'alignment')[0];if(!align){align=doc.createElementNS(ns,'alignment');style.append(align);}align.setAttribute('wrapText','1');align.setAttribute('vertical','center');style.setAttribute('applyAlignment','1');}result.push(updateEntry(entry,new XMLSerializer().serializeToString(doc)));continue;}
-   result.push(entry);continue;}
-
-  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null)));
+  if(entry.name==='xl/styles.xml'){result.push(updateEntry(entry,new XMLSerializer().serializeToString(styleDoc)));continue;}
+  const edits=changes[entry.name];if(!edits){result.push(entry);continue;}
+  const text=dec.decode(await uncompressed(entry));result.push(updateEntry(entry,patchCells(text,edits,entry.name===`xl/worksheets/sheet${attendance}.xml`?'assessment':entry.name===`xl/worksheets/sheet${schedule}.xml`?'schedule':null,nameStyles)));
  }
  return packageZip(await keepOnlyActivitySheets(result,kind,book?.only||null,book?Math.max(24,page.length+4):45));
 }

@@ -646,7 +646,7 @@ test('v1.8.1 navigation has a single community check-in entry, consistent status
  assert.ok(!source.includes("{label:'✅ เช็กชื่อ'"));
  assert.ok(source.includes('function attendancePills(person)'));
  assert.ok(source.includes('function showUnifiedAttendance(kind)'));
- assert.ok(source.includes('⬇ ดาวน์โหลดใบเช็กชื่อ (.xlsx)'));
+ assert.ok(source.includes('ดาวน์โหลดใบเช็กชื่อ (.xlsx)'));
  assert.ok(source.includes('club-active-toggle'));
  assert.ok(!source.includes('เว็บจำลองเดิม'));
 });

@@ -90,3 +90,56 @@
  #book-export,#book-export-pdf {width:100%;}
 }
 @media (prefers-reduced-motion:reduce) {.app-layout .sidebar {transition:none!important;}}
+
+/* v1.9.9: scoped collage editor, independent of the original form styles. */
+#book-collage.collage-editor {display:grid;gap:12px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;}
+#book-collage [hidden] {display:none!important;}
+#book-collage .collage-drop {border:2px dashed #9db9c9;border-radius:12px;padding:16px;text-align:center;background:#f6fafc;display:grid;gap:8px;justify-items:center;}
+#book-collage .collage-drop p,#book-collage .collage-help,#book-collage .collage-message {margin:0;line-height:1.5;overflow-wrap:anywhere;}
+#book-collage .collage-message {white-space:pre-line;}
+#book-collage .collage-message:empty {display:none;}
+#book-collage .collage-upload-row {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;position:relative;width:100%;}
+/* Keep the native picker accessible without allowing global input styles to lay it out. */
+#book-collage input.collage-native-picker {position:absolute!important;inset:auto!important;left:0!important;top:0!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;max-width:1px!important;max-height:1px!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;overflow:hidden!important;clip-path:inset(50%)!important;}
+#book-collage .collage-native-picker:focus-visible + .collage-add {outline:3px solid #247ca2;outline-offset:3px;}
+#book-collage .collage-add {display:inline-flex!important;position:static!important;align-items:center;justify-content:center;width:auto!important;min-height:44px;min-width:120px;box-sizing:border-box;margin:0!important;cursor:pointer;}
+#book-collage .collage-add[aria-disabled=true] {opacity:.55;cursor:default;}
+#book-collage [data-count] {white-space:nowrap;font-variant-numeric:tabular-nums;}
+#book-collage .collage-layout {display:grid;gap:5px;max-width:360px;width:100%;margin:0;}
+#book-collage .collage-layout select {width:100%;min-height:44px;box-sizing:border-box;}
+#book-collage .collage-tools {display:grid;gap:8px;background:#f6fafc;border:1px solid #d6e2e9;padding:12px;border-radius:10px;min-width:0;}
+#book-collage .collage-pick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+#book-collage .collage-adjust {display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;gap:6px;align-items:center;}
+#book-collage .collage-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+#book-collage .collage-tools button {display:flex!important;align-items:center;justify-content:center;min-height:44px;min-width:0;width:100%;box-sizing:border-box;margin:0!important;white-space:normal;text-align:center;line-height:1.35;}
+#book-collage .collage-adjust button {font-size:20px;}
+#book-collage .collage-scale {font-weight:600;font-variant-numeric:tabular-nums;}
+#book-collage .collage-remove {color:#a12d35;}
+#book-collage .collage-empty {display:grid;place-items:center;min-height:100px;background:#f7fafc;border:1px dashed #d6e2e9;border-radius:10px;color:#597084;text-align:center;}
+#book-collage canvas {display:block;width:100%;max-width:700px;height:auto;aspect-ratio:4/3;margin:0 auto;outline:1px solid #9db9c9;user-select:none;-webkit-user-select:none;}
+@media(max-width:700px) {
+ #book-collage .collage-drop {padding:12px!important;}
+ #book-collage .collage-layout {max-width:none;}
+ #book-collage .collage-tools {padding:8px;}
+ #book-collage .collage-actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+ #book-collage .collage-actions [data-scroll] {grid-column:1/-1;}
+ #book-collage .collage-tools button {font-size:14px;}
+ #book-collage .collage-adjust button {font-size:20px;}
+}
+
+/* v1.9.9: custom line icons; neutral gray on light surfaces and off-white on dark surfaces. */
+.sh-icon {display:inline-block;width:1.2em;height:1.2em;min-width:1.2em;flex:0 0 auto;vertical-align:-.22em;color:#69747e;pointer-events:none;}
+.sidebar .sh-icon,.btn.primary .sh-icon,.nav-btn.active .sh-icon {color:#e8edf1;}
+.sidebar .nav-icon {display:inline-flex;align-items:center;justify-content:center;width:21px;flex:0 0 21px;}
+.sidebar .nav-icon .sh-icon,.nav-summary-label>.sh-icon {width:19px;height:19px;}
+.sidebar .nav-btn {display:flex;align-items:center;gap:9px;text-align:left;}
+.sidebar .nav-label,.nav-summary-label>span {min-width:0;overflow-wrap:anywhere;}
+.nav-summary-label {display:inline-flex;align-items:center;gap:9px;min-width:0;max-width:calc(100% - 16px);vertical-align:middle;}
+.kpi .symbol .sh-icon {width:28px;height:28px;}
+.btn .sh-icon {margin-inline:2px;}
+#menu-toggle .sh-icon,#modal-close .sh-icon {width:20px;height:20px;margin:0;}
+#book-collage .collage-tools .btn {gap:5px;}
+#book-collage .collage-adjust .sh-icon {width:21px;height:21px;margin:0;}
+#book-collage .collage-add {gap:6px;}
+#book-collage .collage-remove .sh-icon {color:#69747e;}
+@media(max-width:700px){#book-collage .collage-actions .btn {gap:4px;padding-inline:6px;}#book-collage .collage-actions .sh-icon{width:16px;height:16px;min-width:16px;}}
