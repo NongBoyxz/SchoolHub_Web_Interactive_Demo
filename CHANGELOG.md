@@ -1,3 +1,9 @@
+## 1.9.7 — PDF font and iPhone photo picker
+
+- PDF uses existing embedded TH SarabunPSK font at runtime, adjusts cover and other document typography and positions.
+- Native file picker, delayed input reset, content sniffing, image decode fallbacks and 30 MB source limit; downsample to 2000 px before storing. HEIC requires browser decoding support.
+- No database migration or replacement template.
+
 ## 1.9.6 — Editable cover signatories and touch-friendly layout
 
 - เพิ่มชื่อผู้ลงนาม 5 ตำแหน่งในหน้าปก บันทึกใน JSON ของ activity_books เดิม แยกตามกิจกรรม/ปี/ภาคเรียน ไม่เพิ่ม migration

@@ -1,7 +1,7 @@
-// SchoolHub v1.9.6 — official-template activity book exports; all photographs stay on the device.
-import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.6';
-import {createPhotoDocx} from './photo-report.js?v=1.9.6';
-import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.6';
+// SchoolHub v1.9.7 — official-template activity book exports; all photographs stay on the device.
+import {getEntries,packageZip,updateEntry,uncompressed,crc32,buildBookWorkbooks} from './form-xlsx.js?v=1.9.7';
+import {createPhotoDocx,detectImageFormat} from './photo-report.js?v=1.9.7';
+import {cropRect,moveCrop,zoomCrop,bindCropGestures} from './crop-gestures.js?v=1.9.7';
 const enc=new TextEncoder(),dec=new TextDecoder();
 export const activityLabels={club:'ชุมนุม',community:'บำเพ็ญประโยชน์',scout:'ลูกเสือ'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -29,17 +29,27 @@ function ensureLayout(draft){
  if(!values.includes(draft.layout))draft.layout=choices[0].value;
  return draft.layout;
 }
-async function imageFromFile(f){
- if(!f.size)throw Error('ไฟล์ว่างเปล่า');if(f.size>10*1024*1024)throw Error('แต่ละภาพต้องไม่เกิน 10 MB');
- const url=URL.createObjectURL(f);
- try{
-  const im=await new Promise((resolve,reject)=>{const picture=new Image();picture.onload=()=>resolve(picture);picture.onerror=()=>reject(Error('เปิดรูปไม่ได้ หากเป็น HEIC ให้แปลงเป็น JPG ก่อน'));picture.src=url;});
-  if(!im.naturalWidth||!im.naturalHeight)throw Error('ขนาดภาพไม่ถูกต้อง');
-  const factor=Math.min(1,3000/Math.max(im.naturalWidth,im.naturalHeight));
-  if(factor===1)return im;
-  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*factor));c.height=Math.max(1,Math.round(im.naturalHeight*factor));
-  const ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height);return c;
- }finally{URL.revokeObjectURL(url);}
+// Keep File references alive until decoding finishes (important for iOS Photos).
+export const MAX_SOURCE_BYTES=30*1024*1024;
+function timed(promise,ms=25000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('อ่านรูปนานเกินกำหนด')),ms);})]).finally(()=>clearTimeout(timer));}
+function loadImage(src){return timed(new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('ถอดรหัสภาพไม่ได้'));im.src=src;}));}
+function dataURL(file){return timed(new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=r.onabort=()=>reject(Error('อ่านไฟล์ไม่ได้'));r.readAsDataURL(file);}));}
+function normalizedImage(im){
+ const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;if(!w||!h)throw Error('ขนาดภาพไม่ถูกต้อง');
+ const factor=Math.min(1,2000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*factor));c.height=Math.max(1,Math.round(h*factor));
+ const ctx=c.getContext('2d');if(!ctx)throw Error('หน่วยความจำไม่พอ');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);return c;
+}
+export async function imageFromFile(f){
+ if(!f.size)throw Error('ไฟล์ว่างเปล่า กรุณาเลือกรูปที่ดาวน์โหลดจาก iCloud แล้ว');if(f.size>MAX_SOURCE_BYTES)throw Error('ไฟล์เกิน 30 MB กรุณาลดขนาดก่อน');
+ let format='unknown';try{format=detectImageFormat(new Uint8Array(await f.slice(0,36).arrayBuffer()));}catch{}
+ const mime={jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',avif:'image/avif'}[format];
+ const blob=mime&&f.type!==mime?f.slice(0,f.size,mime):f;
+ // A canvas retains pixels even after the object URL is released. Do not retain a revoked <img>.
+ let url;try{url=URL.createObjectURL(blob);return normalizedImage(await loadImage(url));}catch{}finally{if(url)URL.revokeObjectURL(url);}
+ if(globalThis.createImageBitmap){let im;try{im=await createImageBitmap(blob);return normalizedImage(im);}catch{}finally{im?.close?.();}}
+ try{return normalizedImage(await loadImage(await dataURL(blob)));}catch{}
+ if(format==='heic'||/heic|heif/i.test(f.type+' '+f.name))throw Error('เครื่องนี้อ่าน HEIC ไม่ได้ กรุณาเลือกภาพ JPEG หรือบันทึกเป็น JPEG ด้วยแอปคำสั่งลัด (Shortcuts) แล้วลองใหม่');
+ throw Error('เปิดภาพไม่ได้ กรุณาเลือกรูปใหม่จาก Photos/Files หรือใช้ JPG/PNG');
 }
 export const MAX_COLLAGE_IMAGES=4;
 // Add successful files in selection order without replacing existing crop objects.
@@ -56,9 +66,9 @@ export async function appendCollageFiles(images,files,decode=imageFromFile){
 export function mountCollage(host,draft){
  host.innerHTML=`<div data-drop style="border:2px dashed #9db9c9;border-radius:12px;padding:18px;text-align:center;background:#f6fafc;margin-bottom:10px">
  <strong>ลากไฟล์ภาพมาวางที่นี่ หรือกดเลือกภาพ</strong>
- <p class="sub" style="margin:6px 0">เพิ่มทีละภาพหรือหลายภาพพร้อมกัน • JPG / PNG / WebP / HEIC (ถ้าเครื่องรองรับ) • ไม่เกิน 10 MB/ภาพ</p>
- <button class="btn primary" data-add type="button">+ เพิ่มภาพ</button> <strong data-count aria-live="polite">0 / 4 ภาพ</strong><label class="field" data-layout-wrap style="display:none;margin:10px auto 0;max-width:360px"><span>รูปแบบการแบ่งช่องภาพ</span><select data-layout></select></label>
- <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="เพิ่มภาพกิจกรรม" hidden style="display:none">
+ <p class="sub" style="margin:6px 0">เพิ่มทีละภาพหรือหลายภาพพร้อมกัน • JPG / PNG / WebP / HEIC (ถ้าเครื่องรองรับ) • ไม่เกิน 30 MB/ภาพ</p>
+ <label class="btn primary" data-add style="position:relative;display:inline-flex;overflow:hidden;cursor:pointer"><span data-add-text>+ เพิ่มภาพ</span><input type="file" multiple accept="image/*,.heic,.heif" aria-label="เพิ่มภาพกิจกรรม" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0"></label> <strong data-count aria-live="polite">0 / 4 ภาพ</strong><label class="field" data-layout-wrap style="display:none;margin:10px auto 0;max-width:360px"><span>รูปแบบการแบ่งช่องภาพ</span><select data-layout></select></label>
+
  </div>
  <p role="status" aria-live="polite" class="sub" data-message style="white-space:pre-line;overflow-wrap:anywhere"></p>
  <p class="sub">ลากภาพเพื่อจัดตำแหน่ง • หมุนล้อเมาส์เพื่อซูมตรงจุดที่ชี้ • มือถือใช้สองนิ้วถ่างหรือหุบเพื่อซูม</p>
@@ -99,7 +109,7 @@ export function mountCollage(host,draft){
   const choices=layoutChoices(draft.images.length);
   if(choices.length){const current=ensureLayout(draft);layoutWrap.style.display='block';layoutSelect.innerHTML=choices.map(choice=>`<option value="${choice.value}" ${choice.value===current?'selected':''}>${choice.label}</option>`).join('');layoutSelect.disabled=busy;}else{layoutWrap.style.display='none';layoutSelect.innerHTML='';delete draft.layout;}
   count.textContent=`${draft.images.length} / ${MAX_COLLAGE_IMAGES} ภาพ`;
-  add.disabled=input.disabled=full||busy;add.textContent=busy?'กำลังอ่านภาพ…':full?'ครบ 4 ภาพแล้ว':'+ เพิ่มภาพ';remove.disabled=busy;
+  input.disabled=full||busy;add.setAttribute('aria-disabled',String(full||busy));host.querySelector('[data-add-text]').textContent=busy?'กำลังอ่านภาพ…':full?'ครบ 4 ภาพแล้ว':'+ เพิ่มภาพ';remove.disabled=busy;
   tools.hidden=!draft.images.length;tools.style.display=draft.images.length?'flex':'none';
   syncScroll();
   pick.innerHTML=draft.images.map((_,i)=>`<button type="button" class="btn" data-image="${i}">ภาพ ${i+1}</button>`).join('');
@@ -135,8 +145,7 @@ export function mountCollage(host,draft){
   finally{if(draft.pending===pending)delete draft.pending;controls();}
  }
  layoutSelect.onchange=()=>{draft.layout=layoutSelect.value;gestures.clear();draw();};
- add.onclick=()=>input.click();
- input.onchange=e=>{const files=[...e.target.files];e.target.value='';void addFiles(files);};
+ input.onchange=async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;try{await addFiles(files);}finally{input.value='';}};
  const hasFiles=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
  function highlight(on){drop.style.borderColor=on?'#247ca2':'#9db9c9';drop.style.background=on?'#dff2fa':'#f6fafc';}
  host.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth++;highlight(true);});
@@ -159,4 +168,4 @@ export function bookWarnings(data,d,imageCount){const warnings=[];
 }
 async function blankPhoto(){const c=document.createElement('canvas');c.width=1200;c.height=900;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('สร้างหน้าภาพเปล่าไม่ได้')),'image/jpeg',.92));}
 export async function photoDoc(data,d,imageBlob){if(!imageBlob)imageBlob=await blankPhoto();const result=await createPhotoDocx({kind:data.kind==='scout'?'scout':data.kind,imageBlob,activity:d.photoActivity||d.activity||data.label,date:d.photoDate,place:d.place,details:d.photoDetails,advisor1:d.advisor1,advisor2:d.advisor2});return result.blob;}
-export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.6\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
+export async function exportBook(data,d,imageBlob){const files=[{name:'01_cover.docx',blob:await coverDoc(data,d)},...await buildBookWorkbooks(data,d,activityLabels[data.kind]),{name:'04_photos.docx',blob:await photoDoc(data,d,imageBlob)}];const entries=[];for(const f of files)entries.push(entry(f.name,new Uint8Array(await f.blob.arrayBuffer())));entries.push(entry('README.txt',enc.encode('SchoolHub 1.9.7\nOrder: 01 cover, 02 schedule, 03 assessment page(s), 04 photos.\nPhoto page supports selectable image layouts when more than one image is attached. Confidential student records. PDF is also available directly in SchoolHub. For exact Office rendering use scripts/export-book-pdf.py locally; never upload this ZIP to a public conversion website.\n')));return packageZip(entries);}
